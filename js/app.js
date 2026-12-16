@@ -242,16 +242,24 @@ setInterval(() => {
 window.addEventListener('beforeunload', save);
 
 /* ---------------- Detekce: porovnání tónu ---------------- */
-const HOLD_MS = 450;
-function matchNote(written, target) {
-  if (written === target) return 'yes';
-  if ((written - target) % 12 === 0) return S.settings.octaveTolerant ? 'yes' : 'octave';
+const HOLD_MS = 350;      // jak dlouho držet tón v „Zahraj tón“
+const TUNE_TOL = 0.6;     // tolerance ladění v půltónech (flétny i děti bývají rozladěné)
+// p = odečet z mikrofonu, target = MIDI zapsaného tónu. Vrací 'yes' | 'octave' | 'no' | 'none'.
+function matchNote(p, target) {
+  if (!p || p.freq < 0) return 'none';
+  const d = (p.writtenF != null ? p.writtenF : p.written) - target;
+  if (Math.abs(d) <= TUNE_TOL) return 'yes';
+  const d12 = d - 12 * Math.round(d / 12);
+  if (Math.abs(d12) <= TUNE_TOL) return S.settings.octaveTolerant ? 'yes' : 'octave';
   return 'no';
 }
+// malý ukazatel hlasitosti mikrofonu
+const micLevelHTML = '<div class="miclevel" title="Mikrofon"><span>🎤</span><div><i></i></div></div>';
+function showLevel(root, p) { const i = root.querySelector('.miclevel i'); if (i) { i.style.width = Math.round((p.level || 0) * 100) + '%'; i.classList.toggle('tone', p.freq > 0); } }
 
 /* ---------------- Komponenta: Zahraj tón ---------------- */
 function NoteGame(el, { targets, onDone, showHint = true }) {
-  let i = 0, mistakes = 0, hold = 0, lastT = 0, done = false, wrongHold = 0, counted = new Set(), cooldown = 0, hint = showHint;
+  let lastMatch = 0, i = 0, mistakes = 0, hold = 0, lastT = 0, done = false, wrongHold = 0, counted = new Set(), cooldown = 0, hint = showHint;
   el.innerHTML = `<div class="game">
     <div class="dots" id="dots"></div>
     <div class="game-main">
@@ -264,6 +272,7 @@ function NoteGame(el, { targets, onDone, showHint = true }) {
     </div>
     <div class="heard" id="heard">🎤 Zapínám mikrofon…</div>
     <div class="meter"><div class="meter-fill" id="mf"></div></div>
+    ${micLevelHTML}
     <div class="row center"><button class="btn ghost small" data-g="manual">✅ Zahrála jsem to</button></div>
   </div>`;
   const $ = id => el.querySelector('#' + id);
@@ -307,14 +316,15 @@ function NoteGame(el, { targets, onDone, showHint = true }) {
       const dt = lastT ? Math.min(100, p.t - lastT) : 16; lastT = p.t;
       if (p.t < cooldown) return;
       const tgt = NOTES[targets[i]];
-      if (p.freq < 0) { hold = Math.max(0, hold - dt * 2); wrongHold = 0; setMeter(hold / HOLD_MS); return; }
-      const m = matchNote(p.written, tgt.midi);
+      showLevel(el, p);
+      const m = matchNote(p, tgt.midi);
+      if (m === 'none') { if (p.t - lastMatch > 250) hold = Math.max(0, hold - dt); wrongHold = 0; setMeter(hold / HOLD_MS); return; }
       if (m === 'yes') {
-        hold += dt; wrongHold = 0;
+        hold += dt; wrongHold = 0; lastMatch = p.t;
         $('heard').innerHTML = `Slyším <b style="color:${tgt.color}">${tgt.name}</b> ✨ drž ho…`;
         if (hold >= HOLD_MS) success();
       } else {
-        hold = Math.max(0, hold - dt); wrongHold += dt;
+        hold = Math.max(0, hold - dt * 0.5); wrongHold += dt;
         $('heard').innerHTML = m === 'octave' ? 'Foukej jemněji 🌬️ – tón přeskočil o oktávu výš.'
           : `Slyším <b>${writtenName(p.written)}</b> – zkus <b style="color:${tgt.color}">${tgt.name}</b>`;
         if (wrongHold > 600 && !counted.has(p.written)) {
@@ -372,7 +382,7 @@ function SongPlayer(el, song, { onDone }) {
   const items = parseSong(song.notes);
   const notes = items.filter(x => !x.bar);
   let bpm = song.bpm, mode = null, idx = -1, timers = [], bus = null, mistakes = 0, manual = false;
-  let hold = 0, lastT = 0, needRelease = false, peak = 0, wrongHold = 0, wrongCounted = false, tempoState = null;
+  let lastMatch = 0, hold = 0, lastT = 0, needRelease = false, peak = 0, wrongHold = 0, wrongCounted = false, tempoState = null;
   el.innerHTML = `
     <div class="card song-head">
       <div class="row center wrap">
@@ -388,6 +398,7 @@ function SongPlayer(el, song, { onDone }) {
       <div class="card fing-side"><div id="cur-name" class="note-mid">👀</div><div id="cur-fing"></div></div>
     </div>
     <div class="heard" id="heard">Nejdřív si písničku poslechni 👂, pak ji zahraj!</div>
+    ${micLevelHTML}
     <div class="countdown hidden" id="count"></div>`;
   const $ = id => el.querySelector('#' + id);
   const heard = h => { $('heard').innerHTML = h; };
@@ -442,14 +453,15 @@ function SongPlayer(el, song, { onDone }) {
     if (mode !== 'wait') return;
     const dt = lastT ? Math.min(100, p.t - lastT) : 16; lastT = p.t;
     const tgt = NOTES[notes[idx].key];
-    const m = p.freq < 0 ? 'none' : matchNote(p.written, tgt.midi);
+    showLevel(el, p);
+    const m = matchNote(p, tgt.midi);
     if (needRelease) { // stejný tón znovu – čekáme na „dů“ (krátké zeslabení)
-      if (m !== 'yes' || p.rms < peak * 0.6) { needRelease = false; peak = 0; hold = 0; }
+      if (m !== 'yes' || p.rms < peak * 0.7) { needRelease = false; peak = 0; hold = 0; }
       else return;
     }
-    if (m === 'none') { hold = 0; wrongHold = 0; return; }
+    if (m === 'none') { if (p.t - lastMatch > 150) hold = 0; wrongHold = 0; return; }
     if (m === 'yes') {
-      hold += dt; peak = Math.max(peak, p.rms); wrongHold = 0;
+      hold += dt; peak = Math.max(peak, p.rms); wrongHold = 0; lastMatch = p.t;
       if (hold >= 110) advance();
     } else {
       hold = 0; wrongHold += dt;
@@ -495,12 +507,13 @@ function SongPlayer(el, song, { onDone }) {
       let i = T.cur < 0 ? 0 : T.cur;
       while (i + 1 < notes.length && T.starts[i + 1] <= beat) i++;
       if (i !== T.cur) { if (T.cur >= 0) judge(T.cur); T.cur = i; setCur(i); }
-      if (p.freq > 0 && matchNote(p.written, NOTES[notes[i].key].midi) === 'yes') T.okMs[i] += dt;
+      showLevel(el, p);
+      if (matchNote(p, NOTES[notes[i].key].midi) === 'yes') T.okMs[i] += dt;
     };
   }
   function judge(i) {
     if (i < 0) return; const T = tempoState;
-    const ok = T.okMs[i] >= 0.35 * notes[i].dur * T.spb * 1000;
+    const ok = T.okMs[i] >= 0.3 * notes[i].dur * T.spb * 1000;
     if (ok) T.hits++;
     el.querySelector('#sn' + i).classList.add(ok ? 'hit' : 'miss');
   }
@@ -768,8 +781,8 @@ const SCREENS = {
             if (!ok) { h().textContent = '🙉 Mikrofon není dostupný.'; checking = false; return; }
             Mic.onPitch = p => {
               if (!h()) return;
-              if (p.freq < 0) { h().innerHTML = '🎤 Poslouchám…'; return; }
-              const m = matchNote(p.written, NOTES[sel].midi);
+              const m = matchNote(p, NOTES[sel].midi);
+              if (m === 'none') { h().innerHTML = '🎤 Poslouchám…'; return; }
               h().innerHTML = m === 'yes' ? `✅ <b class="ok">Správně! To je ${NOTES[sel].name}</b>` : m === 'octave' ? '🌬️ Foukej jemněji' : `Slyším <b>${writtenName(p.written)}</b> ❌`;
             };
           });
@@ -834,6 +847,8 @@ const SCREENS = {
         <div class="gauge"><div class="gauge-zone"></div><div class="needle" id="nd"></div></div>
         <div class="gauge-labels"><span>níž ◀</span><span>✔</span><span>▶ výš</span></div>
         <p id="tf" class="muted">🎤 Zapínám mikrofon…</p>
+        ${micLevelHTML}
+        <p class="muted small" id="tdiag"></p>
         <p class="tip">💡 Když je tón moc vysoko, foukej jemněji. Když je moc nízko, foukej trochu víc.</p>
       </div>`,
       mount(r) {
@@ -843,6 +858,8 @@ const SCREENS = {
           Mic.onPitch = p => {
             const tn = r.querySelector('#tn'), nd = r.querySelector('#nd'), tf = r.querySelector('#tf');
             if (!tn) return;
+            showLevel(r, p);
+            r.querySelector('#tdiag').textContent = `hlasitost ${p.rms.toFixed(4)} · šum místnosti ${Mic.noise.toFixed(4)} · ${Sound.ctx.sampleRate} Hz · ${Sound.ctx.state}`;
             if (p.freq < 0) { tn.style.opacity = 0.35; return; }
             const key = MIDI_TO_KEY[p.written];
             tn.style.opacity = 1; tn.textContent = writtenName(p.written);

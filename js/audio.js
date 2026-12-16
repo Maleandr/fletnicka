@@ -85,7 +85,7 @@ const Sound = {
 };
 
 // YIN – odhad základní frekvence
-function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.15) {
+function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.2) {
   const W = Math.floor(buf.length / 2);
   const maxTau = Math.min(W - 1, Math.floor(sr / minF));
   const minTau = Math.max(2, Math.floor(sr / maxF));
@@ -102,28 +102,38 @@ function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.15) {
   for (let t = minTau; t <= maxTau; t++) {
     if (c[t] < threshold) { while (t + 1 <= maxTau && c[t + 1] < c[t]) t++; tau = t; break; }
   }
-  if (tau < 0) return null;
+  if (tau < 0) { // žádné hluboké minimum – vezmi globální, pokud je aspoň trochu zřetelné (šum, ozvěna místnosti)
+    let best = minTau;
+    for (let t = minTau; t <= maxTau; t++) if (c[t] < c[best]) best = t;
+    if (c[best] > 0.4) return null;
+    tau = best;
+  }
   const x0 = c[tau - 1], x1 = c[tau], x2 = c[tau + 1];
   const den = x0 + x2 - 2 * x1;
   const better = den ? tau + (x0 - x2) / (2 * den) : tau;
   return { freq: sr / better, clarity: 1 - x1 };
 }
 
-// Mikrofon: volá Mic.onPitch({freq, midi, written, cents, rms}) – freq = -1 když je ticho
+// Mikrofon: volá Mic.onPitch({freq, midi, written, writtenF, cents, rms, level, t}) – freq = -1 když neslyší tón.
+// level = hlasitost 0..1 vůči šumu místnosti (pro ukazatel „slyším tě“).
 const Mic = {
-  stream: null, analyser: null, buf: null, raf: 0, onPitch: null, active: false, error: null,
-  history: [],
-  gate: 0.01,
+  stream: null, analyser: null, sink: null, buf: null, raf: 0, onPitch: null, active: false, error: null,
+  history: [],     // posledních pár odhadů výšky {m, t}
+  noise: 0.003,    // odhad šumu místnosti (RMS), přizpůsobuje se
   async start() {
     if (this.active) return true;
     try {
       const ctx = Sound.ensure();
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      // iPad/Safari: po zapnutí mikrofonu se audio přepne a kontext bývá pozastavený
+      if (ctx.state !== 'running') { try { await ctx.resume(); } catch (e) {} }
       const src = ctx.createMediaStreamSource(this.stream);
-      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;
-      src.connect(this.analyser);
+      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048; this.analyser.smoothingTimeConstant = 0;
+      // Safari zpracovává jen uzly napojené až do výstupu – proto analyzátor → tichý zesilovač → reproduktor
+      this.sink = ctx.createGain(); this.sink.gain.value = 0;
+      src.connect(this.analyser); this.analyser.connect(this.sink); this.sink.connect(ctx.destination);
       this.buf = new Float32Array(this.analyser.fftSize);
-      this.active = true; this.error = null;
+      this.active = true; this.error = null; this.history = [];
       const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
       loop();
       return true;
@@ -135,31 +145,45 @@ const Mic = {
   stop() {
     cancelAnimationFrame(this.raf);
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null; this.active = false; this.onPitch = null; this.history = [];
+    if (this.sink) { try { this.sink.disconnect(); } catch (e) {} }
+    this.stream = null; this.sink = null; this.analyser = null; this.active = false; this.onPitch = null; this.history = [];
   },
   tick() {
     if (!this.analyser || !this.onPitch) return;
+    const ctx = Sound.ctx;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     this.analyser.getFloatTimeDomainData(this.buf);
     // RMS posledních 1024 vzorků (rychlé zachycení „dů“ mezi stejnými tóny)
     let s = 0; const n = this.buf.length;
     for (let i = n - 1024; i < n; i++) s += this.buf[i] * this.buf[i];
     const rms = Math.sqrt(s / 1024);
     const now = performance.now();
-    let res = { freq: -1, rms, t: now };
-    if (now >= Sound.mutedUntil && rms > this.gate) {
-      const p = yinPitch(this.buf, Sound.ctx.sampleRate);
-      if (p && p.clarity > 0.8) {
-        const midiF = 69 + 12 * Math.log2(p.freq / 440);
-        this.history.push(midiF); if (this.history.length > 5) this.history.shift();
-        const sorted = [...this.history].sort((a, b) => a - b);
-        const med = sorted[Math.floor(sorted.length / 2)];
-        const midi = Math.round(med);
-        res = { freq: p.freq, midi, written: midi - 12, cents: Math.round((med - midi) * 100), rms, t: now };
-      } else this.history = [];
-    } else this.history = [];
+    const gate = Math.max(0.0015, this.noise * 2.5);
+    const level = Math.min(1, Math.max(0, Math.log10(rms / gate + 1e-9) / 1.3 + 0.25));
+    let res = { freq: -1, rms, level, t: now };
+    let p = null;
+    if (now >= Sound.mutedUntil && rms > gate) {
+      p = yinPitch(this.buf, ctx.sampleRate);
+      if (p && p.clarity > 0.6) {
+        this.history.push({ m: 69 + 12 * Math.log2(p.freq / 440), t: now });
+      } else p = null;
+    }
+    // šum místnosti: rychle dolů, pomalu nahoru; jen když zrovna nezní tón
+    if (!p) this.noise = rms < this.noise ? this.noise * 0.9 + rms * 0.1 : this.noise * 0.995 + Math.min(rms, this.noise * 4) * 0.005;
+    // krátké výpadky (do 120 ms) nevadí – medián z odhadů za posledních 150 ms
+    this.history = this.history.filter(h => now - h.t < 150).slice(-7);
+    if (this.history.length && now - this.history[this.history.length - 1].t < 120) {
+      const sorted = this.history.map(h => h.m).sort((a, b) => a - b);
+      const med = sorted[Math.floor(sorted.length / 2)];
+      const midi = Math.round(med);
+      res = { freq: 440 * Math.pow(2, (med - 69) / 12), midi, written: midi - 12, writtenF: med - 12, cents: Math.round((med - midi) * 100), rms, level, t: now };
+    }
     this.onPitch(res);
   },
 };
+// Návrat do aplikace (iPad) – probudit zvuk
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Sound.ctx && Sound.ctx.state !== 'running') Sound.ctx.resume().catch(() => {}); });
+document.addEventListener('touchend', () => { if (Sound.ctx && Sound.ctx.state !== 'running') Sound.ctx.resume().catch(() => {}); }, { passive: true });
 
 function writtenName(written) {
   if (MIDI_TO_KEY[written]) return NOTES[MIDI_TO_KEY[written]].name;
