@@ -850,7 +850,42 @@ const SCREENS = {
         ${micLevelHTML}
         <p class="muted small" id="tdiag"></p>
         <p class="tip">💡 Když je tón moc vysoko, foukej jemněji. Když je moc nízko, foukej trochu víc.</p>
+      </div>
+      <div class="card center">
+        <p class="muted small"><b>Pro rodiče:</b> když aplikace nějaký tón špatně pozná, nahrajte krátkou ukázku (6 s) a pošlete ji – podle ní se dá rozpoznávání vyladit.</p>
+        <div class="row center wrap"><button class="btn" data-act="rec">🎙️ Nahrát ukázku (6 s)</button><span id="recout"></span></div>
       </div>`,
+      on(a) {
+        if (a !== 'rec' || !Mic.stream || typeof MediaRecorder === 'undefined') {
+          if (a === 'rec') app.querySelector('#recout').textContent = 'Nahrávání tady nejde (mikrofon vypnutý nebo starý prohlížeč).';
+          return;
+        }
+        const btn = app.querySelector('[data-act="rec"]'), out = app.querySelector('#recout');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+        const mr = new MediaRecorder(Mic.stream, mime ? { mimeType: mime } : undefined);
+        const chunks = [];
+        mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        mr.onstop = () => {
+          btn.disabled = false; btn.textContent = '🎙️ Nahrát znovu';
+          const type = mr.mimeType || mime || 'audio/mp4';
+          const ext = type.includes('webm') ? 'webm' : 'm4a';
+          const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+          const file = new File(chunks, `fletnicka-${stamp}.${ext}`, { type });
+          const url = URL.createObjectURL(file);
+          out.innerHTML = `<button class="btn primary" id="recshare">📤 Poslat / uložit</button> <a href="${url}" download="${file.name}" class="small">stáhnout</a>`;
+          out.querySelector('#recshare').onclick = async () => {
+            if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: file.name }); } catch (e) {} }
+            else out.querySelector('a').click();
+          };
+        };
+        mr.start();
+        let left = 6;
+        out.textContent = '🔴 Nahrávám… zahraj d¹, pak d² (každý asi 2 s)';
+        btn.textContent = `⏺ ${left} s`;
+        const t = setInterval(() => { left--; btn.textContent = `⏺ ${left} s`; if (left <= 0) { clearInterval(t); mr.stop(); } }, 1000);
+      },
       mount(r) {
         Mic.start().then(ok => {
           if (!ok) { r.querySelector('#tf').textContent = '🙉 Mikrofon není dostupný. Povol ho v prohlížeči.'; return; }

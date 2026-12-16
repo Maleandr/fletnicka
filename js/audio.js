@@ -116,7 +116,27 @@ function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.2) {
   const x0 = c[tau - 1], x1 = c[tau], x2 = c[tau + 1];
   const den = x0 + x2 - 2 * x1;
   const better = den ? tau + (x0 - x2) / (2 * den) : tau;
-  return { freq: sr / better, clarity: 1 - x1 };
+  return { freq: sr / better, clarity: 1 - x1, tau: better, c };
+}
+
+// Výkon signálu na jedné frekvenci (Goertzel, s Hannovým oknem)
+function bandPower(buf, sr, f) {
+  const k = 2 * Math.cos(2 * Math.PI * f / sr), N = buf.length;
+  let s1 = 0, s2 = 0;
+  for (let i = 0; i < N; i++) {
+    const s0 = buf[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1))) + k * s1 - s2;
+    s2 = s1; s1 = s0;
+  }
+  return s1 * s1 + s2 * s2 - k * s1 * s2;
+}
+
+// Pojistka proti záměně o oktávu (např. d¹ ↔ d²): ověří, jestli ve zvuku opravdu je spodní / horní tón.
+function fixOctave(buf, sr, p) {
+  const f = p.freq, pf = bandPower(buf, sr, f);
+  // detektor chytil 2. harmonickou – skutečný tón je o oktávu níž (a ten ve zvuku je)
+  const t2 = Math.round(p.tau * 2);
+  if (f / 2 >= 500 && t2 < p.c.length && p.c[t2] < 0.3 && bandPower(buf, sr, f / 2) > 0.08 * pf) return f / 2;
+  return f;
 }
 
 // Mikrofon: volá Mic.onPitch({freq, midi, written, writtenF, cents, rms, level, t}) – freq = -1 když neslyší tón.
@@ -170,6 +190,7 @@ const Mic = {
     if (now >= Sound.mutedUntil && rms > gate) {
       p = yinPitch(this.buf, ctx.sampleRate);
       if (p && p.clarity > 0.6) {
+        p.freq = fixOctave(this.buf, ctx.sampleRate, p);
         this.history.push({ m: 69 + 12 * Math.log2(p.freq / 440), t: now });
       } else p = null;
     }
