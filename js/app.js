@@ -975,6 +975,7 @@ const SCREENS = {
         <div class="card muted small">
           <p><b>O aplikaci:</b> Sopránová zobcová flétna, barokní prstoklad. Flétna zní o oktávu výš, než je zapsáno – aplikace to při poslechu zohledňuje. Postup se ukládá jen v tomto prohlížeči.</p>
           <p>Tip: hrajte v tichu, cca 30–60 cm od mikrofonu notebooku. Prohlížeč musí mít povolen mikrofon.</p>
+          <p>Verze aplikace: <b>${esc(window.APP_VERSION || 'vývojová')}</b></p>
         </div>`,
       mount(r) {
         r.querySelector('#nm').onchange = e => { const v = e.target.value.trim(); if (v) { S.name = v; touchSettings(); save(); } };

@@ -27,6 +27,10 @@ Then open http://localhost:8765. The microphone only works on `localhost` or `ht
 Optional. Once you fill in `js/firebase-config.js`, the app asks for an email and password, and progress syncs between devices.
 See [FIREBASE.md](FIREBASE.md) for the setup.
 
+## Releasing
+
+Before each commit that changes `css/` or `js/`, run `scripts/bump-version.sh`. It updates the `?v=` version in `index.html`, so browsers fetch the new files right after the push and don't wait for their cache to expire. The running version is shown in **Pro rodiče**.
+
 ## Adding a song
 
 Add an entry to `SONGS` in `js/data.js`. Notes are written as `key:beats` (`g1:2` = g¹ half note), and `|` is a bar line.
