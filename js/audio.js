@@ -106,7 +106,12 @@ function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.2) {
     let best = minTau;
     for (let t = minTau; t <= maxTau; t++) if (c[t] < c[best]) best = t;
     if (c[best] > 0.4) return null;
+    // vezmi první minimum, které je skoro stejně hluboké – jinak hrozí chyba o oktávu níž
+    const lim = c[best] * 1.25 + 0.05;
     tau = best;
+    for (let t = minTau; t < best; t++) {
+      if (c[t] < lim) { while (t + 1 <= maxTau && c[t + 1] < c[t]) t++; tau = t; break; }
+    }
   }
   const x0 = c[tau - 1], x1 = c[tau], x2 = c[tau + 1];
   const den = x0 + x2 - 2 * x1;
