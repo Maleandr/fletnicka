@@ -54,6 +54,12 @@ const SONGS = [
     notes: 'd2 d2:0.5 h1:0.5 e2:0.5 c2:0.5 | d2 d2:0.5 h1:0.5 e2:0.5 c2:0.5 | d2 h1:0.5 d2:0.5 a1:0.5 h1:0.5 | g1:3 | d2 d2:0.5 h1:0.5 e2:0.5 c2:0.5 | d2 d2:0.5 h1:0.5 e2:0.5 c2:0.5 | d2 h1:0.5 d2:0.5 a1:0.5 h1:0.5 | g1:3 | g1 h1:0.5 g1:0.5 h1:0.5 d2:0.5 | g1 h1:0.5 g1:0.5 a1:0.5 d1:0.5 | g1 h1:0.5 g1:0.5 h1:0.5 d2:0.5 | g1 h1:0.5 g1:0.5 a1:0.5 d1:0.5 | d2 h1:0.5 d2:0.5 a1:0.5 h1:0.5 | g1:3' },
   { id: 'hajej', cat: 'carol', title: 'Hajej, nynej, Ježíšku', emoji: '👶', bpm: 72, beats: 4, level: 4,
     notes: 'g1 h1 d2 d2 | e2 e2:0.5 cis2:0.5 d2:2 | e2 e2:0.5 cis2:0.5 d2:2 | c2 c2:0.5 a1:0.5 h1 h1:0.5 g1:0.5 | a1 a1:0.5 fis1:0.5 g1:2 | h1 d2 c2 h1 | a1 h1 a1 d1 | h1 d2 c2 h1 | a1 h1 a1 d1 | g1 h1 d2 d2 | e2 e2:0.5 cis2:0.5 d2:2 | c2 c2:0.5 a1:0.5 h1 h1:0.5 g1:0.5 | a1 a1:0.5 fis1:0.5 g1:2' },
+  { id: 'tichanoc', cat: 'carol', title: 'Tichá noc', emoji: '🌙', bpm: 80, beats: 3, level: 4,
+    notes: 'g1:1.5 a1:0.5 g1 | e1:3 | g1:1.5 a1:0.5 g1 | e1:3 | d2:2 d2 | h1:3 | c2:2 c2 | g1:3 | a1:2 a1 | c2:1.5 h1:0.5 a1 | g1:1.5 a1:0.5 g1 | e1:3 | a1:2 a1 | c2:1.5 h1:0.5 a1 | g1:1.5 a1:0.5 g1 | e1:3 | d2:2 d2 | f2:1.5 d2:0.5 h1 | c2:3 | e2:3 | c2 g1 e1 | g1:1.5 f1:0.5 d1 | c1:3' },
+  { id: 'prani', cat: 'carol', title: 'Přejeme vám veselé Vánoce', emoji: '🎁', bpm: 110, beats: 3, level: 3,
+    notes: 'd1 | g1 g1:0.5 a1:0.5 g1:0.5 fis1:0.5 | e1 e1 e1 | a1 a1:0.5 h1:0.5 a1:0.5 g1:0.5 | fis1 d1 d1 | h1 h1:0.5 c2:0.5 h1:0.5 a1:0.5 | g1 e1 d1:0.5 d1:0.5 | e1 a1 fis1 | g1:3' },
+  { id: 'vaclav', cat: 'carol', title: 'Dobrý král Václav', emoji: '👑', bpm: 100, beats: 4, level: 3,
+    notes: 'g1 g1 g1 a1 | g1 g1 d1:2 | e1 d1 e1 fis1 | g1:2 g1:2 | g1 g1 g1 a1 | g1 g1 d1:2 | e1 d1 e1 fis1 | g1:2 g1:2 | d2 c2 h1 a1 | h1 a1 g1:2 | e1 d1 e1 fis1 | g1:2 g1:2 | d1 d1 e1 fis1 | g1 g1 a1:2 | d2 c2 h1 a1 | g1:2 c2:2 | g1:4' },
 ];
 
 function parseSong(str) {
@@ -100,6 +106,8 @@ const LESSONS = [
   { id: 'l-s-narodil', type: 'song', song: 'narodil', title: 'Narodil se Kristus Pán', emoji: '🎄' },
   { id: 'l-fis1', type: 'note', note: 'fis1', title: 'Tón Fis', emoji: '♯' },
   { id: 'l-s-narozeniny', type: 'song', song: 'narozeniny', title: 'Všechno nejlepší', emoji: '🎂' },
+  { id: 'l-s-prani', type: 'song', song: 'prani', title: 'Přejeme vám veselé Vánoce', emoji: '🎁' },
+  { id: 'l-s-vaclav', type: 'song', song: 'vaclav', title: 'Dobrý král Václav', emoji: '👑' },
   { id: 'l-pulpalec', type: 'info', title: 'Půlpalec', emoji: '👍', pages: [
     { e: '👍', t: 'Kouzlo půlpalce', p: 'Na vysoké tóny potřebuješ půlpalec. Palec levé ruky pootoč tak, aby dírku zakrýval jen napůl – nehet trochu „zapíchni“ do dírky.' },
     { e: '🌬️', t: 'Trochu víc vzduchu', p: 'U vysokých tónů foukej trochu rychleji (ale pořád ne moc silně). Zkus to s tónem e² – jako e¹, jen s půlpalcem.' },
@@ -109,6 +117,8 @@ const LESSONS = [
   { id: 'l-s-nesem', type: 'song', song: 'nesem', title: 'Nesem vám noviny', emoji: '🐑' },
   { id: 'l-cis2', type: 'note', note: 'cis2', title: 'Tón Cis²', emoji: '♯' },
   { id: 'l-s-hajej', type: 'song', song: 'hajej', title: 'Hajej, nynej, Ježíšku', emoji: '👶' },
+  { id: 'l-f2', type: 'note', note: 'f2', title: 'Tón F²', emoji: '🟩' },
+  { id: 'l-s-tichanoc', type: 'song', song: 'tichanoc', title: 'Tichá noc', emoji: '🌙' },
 ];
 
 const STICKERS = [
