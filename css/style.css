@@ -256,3 +256,5 @@ h2 { font-size: 1.35rem; }
 }
 
 .sec { margin: 22px 4px 10px; }
+.login .input { width: min(360px, 90%); font-size: 1.2rem; text-align: center; }
+.err { color: var(--bad); font-weight: 700; min-height: 1.4em; }

@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Každý přihlášený účet smí číst a zapisovat jen svůj vlastní dokument users/{uid}.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid
+                         && (request.resource == null || request.resource.size() < 200000);
+    }
+    // Všechno ostatní je zakázané.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

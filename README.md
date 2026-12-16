@@ -22,6 +22,11 @@ Then open http://localhost:8765. The microphone only works on `localhost` or `ht
 2. Go to **Settings → Pages → Build and deployment**, choose **Deploy from a branch**, then pick `main` and `/ (root)`.
 3. The app will be at `https://<username>.github.io/<repo>/`.
 
+## Login and cloud backup (Firebase)
+
+Optional. Once you fill in `js/firebase-config.js`, the app asks for an email and password, and progress syncs between devices.
+See [FIREBASE.md](FIREBASE.md) for the setup.
+
 ## Adding a song
 
 Add an entry to `SONGS` in `js/data.js`. Notes are written as `key:beats` (`g1:2` = g¹ half note), and `|` is a bar line.

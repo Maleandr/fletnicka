@@ -4,7 +4,7 @@
 /* ---------------- Stav ---------------- */
 const STORE_KEY = 'fletnicka-v1';
 const defaultState = () => ({
-  name: '', lessons: {}, songs: {}, bonus: 0, practice: {}, streak: { last: null, count: 0 },
+  name: '', lessons: {}, songs: {}, bonus: 0, bonusDev: {}, practice: {}, streak: { last: null, count: 0 }, settingsAt: 0,
   settings: { octaveTolerant: true, showNames: true, colorNotes: true, dailyGoal: 10, unlockAll: false },
 });
 function loadState() {
@@ -15,7 +15,35 @@ function loadState() {
   } catch (e) { return d; }
 }
 let S = loadState();
-const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(S));
+// Cloud (Firebase) – skutečné funkce doplní js/cloud.js, pokud je vyplněn js/firebase-config.js
+const Cloud = window.Cloud = { enabled: !!window.FIREBASE_CONFIG, user: null, lastSync: null, push() {}, flush() {} };
+const saveLocal = () => localStorage.setItem(STORE_KEY, JSON.stringify(S));
+const save = () => { saveLocal(); Cloud.push(); };
+const touchSettings = () => { S.settingsAt = Date.now(); };
+// ID zařízení – bonusové hvězdičky se počítají zvlášť pro každé zařízení, aby se při slučování nesčítaly dvakrát
+const DEVICE_KEY = 'fletnicka-device';
+const DEV = localStorage.getItem(DEVICE_KEY) || (() => { const id = Math.random().toString(36).slice(2, 10); localStorage.setItem(DEVICE_KEY, id); return id; })();
+
+// Sloučení dvou stavů (tohle zařízení + cloud). Nic se neztratí: bere se maximum.
+function mergeState(a, b) {
+  const d = defaultState();
+  const max = (x = {}, y = {}) => { const r = { ...x }; for (const k in y) r[k] = Math.max(r[k] || 0, y[k] || 0); return r; };
+  const newer = (a.settingsAt || 0) >= (b.settingsAt || 0) ? a : b;
+  const sa = a.streak || d.streak, sb = b.streak || d.streak;
+  const streak = (sa.last || '') > (sb.last || '') ? sa : (sb.last || '') > (sa.last || '') ? sb : { last: sa.last, count: Math.max(sa.count || 0, sb.count || 0) };
+  return {
+    ...d,
+    name: newer.name || a.name || b.name || '',
+    settings: { ...d.settings, ...(newer.settings || {}) },
+    settingsAt: Math.max(a.settingsAt || 0, b.settingsAt || 0),
+    lessons: max(a.lessons, b.lessons), songs: max(a.songs, b.songs),
+    bonus: Math.max(a.bonus || 0, b.bonus || 0), bonusDev: max(a.bonusDev, b.bonusDev),
+    practice: max(a.practice, b.practice),
+    streak: { ...streak },
+  };
+}
+window.cloudMerge = remote => { S = mergeState(S, remote); saveLocal(); return S; };
+window.cloudState = () => S;
 
 const sum = a => a.reduce((x, y) => x + y, 0);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -23,7 +51,7 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function dayKey(d = new Date()) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-function totalStars() { return sum(Object.values(S.lessons)) + sum(Object.values(S.songs)) + S.bonus; }
+function totalStars() { return sum(Object.values(S.lessons)) + sum(Object.values(S.songs)) + S.bonus + sum(Object.values(S.bonusDev || {})); }
 function beltFor(stars) { let b = BELTS[0]; for (const x of BELTS) if (stars >= x.min) b = x; return b; }
 function nextBelt(stars) { return BELTS.find(b => b.min > stars); }
 function stickerCount(stars = totalStars()) { return Math.min(STICKERS.length, Math.floor(stars / STARS_PER_STICKER)); }
@@ -51,7 +79,7 @@ function currentStreak() {
 // Přidělí hvězdičky; kind = 'lessons' | 'songs' | 'bonus'
 function award(kind, id, stars) {
   const before = totalStars();
-  if (kind === 'bonus') S.bonus += stars;
+  if (kind === 'bonus') { S.bonusDev = S.bonusDev || {}; S.bonusDev[DEV] = (S.bonusDev[DEV] || 0) + stars; }
   else S[kind][id] = Math.max(S[kind][id] || 0, stars);
   markActivity(); save();
   const after = totalStars();
@@ -187,7 +215,8 @@ function go(name, params = {}) {
   if (current && current.unmount) current.unmount();
   Mic.stop();
   document.querySelectorAll('.overlay').forEach(o => o.remove());
-  if (!S.name && name !== 'welcome') name = 'welcome';
+  if (Cloud.enabled && !Cloud.user) name = 'login';
+  else if (!S.name && name !== 'welcome') name = 'welcome';
   const scr = SCREENS[name](params) || {};
   scr.name = name; current = scr;
   app.innerHTML = scr.html;
@@ -498,6 +527,48 @@ function SongPlayer(el, song, { onDone }) {
 
 /* ---------------- Obrazovky ---------------- */
 const SCREENS = {
+  login() {
+    const errText = c => ({
+      'auth/invalid-credential': 'Špatný e-mail nebo heslo.', 'auth/wrong-password': 'Špatné heslo.',
+      'auth/user-not-found': 'Takový účet neexistuje.', 'auth/invalid-email': 'E-mail není správně napsaný.',
+      'auth/too-many-requests': 'Moc pokusů. Zkus to za chvilku znovu.', 'auth/network-request-failed': 'Chybí internet. 📶',
+      'auth/missing-password': 'Napiš heslo.', 'load': 'Nepodařilo se připojit. Zkontroluj internet a obnov stránku.',
+    }[c] || 'Přihlášení se nepovedlo (' + c + ').');
+    let busy = false;
+    const err = t => { app.querySelector('#err').textContent = t; };
+    return {
+      html: `<div class="welcome login">
+        <div class="mascot-big bounce">🐦</div>
+        <h1>Flétnička 🔒</h1>
+        <p>Přihlas se – e-mail a heslo ti řeknou rodiče. 😉</p>
+        <input id="em" class="input" type="email" placeholder="E-mail" autocomplete="username" value="${esc(localStorage.getItem('fletnicka-email') || '')}">
+        <input id="pw" class="input" type="password" placeholder="Heslo" autocomplete="current-password">
+        <button class="btn primary huge" data-act="login">Přihlásit 🔑</button>
+        <p id="err" class="err">${Cloud.loadError ? errText('load') : ''}</p>
+        <button class="btn ghost small" data-act="reset">Zapomenuté heslo</button>
+      </div>`,
+      mount(r) {
+        const f = r.querySelector('#em').value ? '#pw' : '#em'; r.querySelector(f).focus();
+        r.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') this.on('login'); }));
+      },
+      async on(a) {
+        const em = app.querySelector('#em').value.trim(), pw = app.querySelector('#pw').value;
+        if (!Cloud.signIn) { err(errText('load')); return; }
+        if (a === 'login' && !busy) {
+          if (!em) { err('Napiš e-mail.'); return; }
+          busy = true; err('Přihlašuji…');
+          try { localStorage.setItem('fletnicka-email', em); await Cloud.signIn(em, pw); }
+          catch (e) { err(errText(e.code)); busy = false; }
+        }
+        if (a === 'reset') {
+          if (!em) { err('Nejdřív napiš e-mail, pošlu na něj odkaz.'); return; }
+          try { await Cloud.resetPassword(em); err('Odkaz na nové heslo je na cestě do e-mailu. ✉️'); }
+          catch (e) { err(errText(e.code)); }
+        }
+      },
+    };
+  },
+
   welcome() {
     return {
       html: `<div class="welcome">
@@ -512,7 +583,7 @@ const SCREENS = {
         if (a !== 'start') return;
         const v = app.querySelector('#nm').value.trim();
         if (!v) { app.querySelector('#nm').focus(); return; }
-        S.name = v; save(); Sound.ensure(); go('home');
+        S.name = v; touchSettings(); save(); Sound.ensure(); go('home');
       },
     };
   },
@@ -866,6 +937,13 @@ const SCREENS = {
           <p class="muted">Celkem ${totalMin} min · lekcí hotovo ${lessonsDone}/${LESSONS.length} · ⭐ ${totalStars()} · série 🔥 ${currentStreak()} dní v řadě</p>
           <p class="muted small">Čas se počítá, když je otevřená lekce, písnička, hra, hmatník, ladička nebo metronom.</p>
         </div>
+        ${Cloud.enabled ? `<div class="card">
+          <h2>☁️ Účet a záloha</h2>
+          <p>Přihlášeno: <b>${esc(Cloud.user ? Cloud.user.email : '–')}</b></p>
+          <p class="muted small">Postup se automaticky ukládá do cloudu a sdílí mezi zařízeními se stejným účtem.
+            Poslední synchronizace: ${Cloud.lastSync ? Cloud.lastSync.toLocaleString('cs-CZ') : 'zatím ne'}${Cloud.syncError ? ' · ⚠️ ' + esc(Cloud.syncError) : ''}</p>
+          <div class="row"><button class="btn" data-act="sync">🔄 Synchronizovat teď</button><button class="btn" data-act="logout">🚪 Odhlásit z tohoto zařízení</button></div>
+        </div>` : ''}
         <div class="card">
           <h2>⚙️ Nastavení</h2>
           <label class="setting"><span><b>Jméno</b></span><input class="input small" id="nm" value="${esc(S.name)}" maxlength="20"></label>
@@ -882,15 +960,30 @@ const SCREENS = {
           <p>Tip: hrajte v tichu, cca 30–60 cm od mikrofonu notebooku. Prohlížeč musí mít povolen mikrofon.</p>
         </div>`,
       mount(r) {
-        r.querySelector('#nm').onchange = e => { const v = e.target.value.trim(); if (v) { S.name = v; save(); } };
-        r.querySelector('#goal').onchange = e => { S.settings.dailyGoal = +e.target.value; save(); };
+        r.querySelector('#nm').onchange = e => { const v = e.target.value.trim(); if (v) { S.name = v; touchSettings(); save(); } };
+        r.querySelector('#goal').onchange = e => { S.settings.dailyGoal = +e.target.value; touchSettings(); save(); };
       },
       on(a, el) {
-        if (a === 'toggle') { S.settings[el.dataset.k] = el.checked; save(); }
-        if (a === 'reset' && confirm('Opravdu smazat všechny hvězdičky, lekce a nálepky? Nejde to vrátit.')) { localStorage.removeItem(STORE_KEY); S = loadState(); go('welcome'); }
+        if (a === 'toggle') { S.settings[el.dataset.k] = el.checked; touchSettings(); save(); }
+        if (a === 'reset' && confirm('Opravdu smazat všechny hvězdičky, lekce a nálepky? Nejde to vrátit.' + (Cloud.enabled ? ' Smaže se i záloha v cloudu.' : ''))) {
+          const name = S.name; localStorage.removeItem(STORE_KEY); S = loadState();
+          if (Cloud.enabled) { S.name = name; touchSettings(); saveLocal(); Cloud.overwrite().finally(() => go('home')); } else go('welcome');
+        }
+        if (a === 'sync') { el.textContent = '⏳ Synchronizuji…'; Cloud.flush().finally(() => go('settings')); }
+        if (a === 'logout' && confirm('Odhlásit? Na tomto zařízení bude potřeba se znovu přihlásit.')) {
+          Cloud.flush().finally(async () => { await Cloud.signOut(); localStorage.removeItem(STORE_KEY); S = loadState(); go('login'); });
+        }
       },
     };
   },
 };
 
-go(S.name ? 'home' : 'welcome');
+// Start: bez Firebase rovnou aplikace, s Firebase nejdřív počkat na přihlášení
+window.onCloudAuth = user => {
+  Cloud.user = user;
+  const onLogin = current && current.name === 'login';
+  if (!user) { if (!onLogin) go('login'); }
+  else if (!current || onLogin) go(S.name ? 'home' : 'welcome');
+};
+if (Cloud.enabled) app.innerHTML = '<div class="welcome"><div class="mascot-big bounce">🐦</div><p>Načítám…</p></div>';
+else go(S.name ? 'home' : 'welcome');
