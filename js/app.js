@@ -894,7 +894,8 @@ const SCREENS = {
             const tn = r.querySelector('#tn'), nd = r.querySelector('#nd'), tf = r.querySelector('#tf');
             if (!tn) return;
             showLevel(r, p);
-            r.querySelector('#tdiag').textContent = `hlasitost ${p.rms.toFixed(4)} · šum místnosti ${Mic.noise.toFixed(4)} · ${Sound.ctx.sampleRate} Hz · ${Sound.ctx.state}`;
+            const nn = Crepe.last && performance.now() - Crepe.last.t < 300 ? ` ${writtenName(Math.round(69 + 12 * Math.log2(Crepe.last.freq / 440)) - 12)} ${Math.round(Crepe.last.conf * 100)} %` : '';
+            r.querySelector('#tdiag').textContent = `hlasitost ${p.rms.toFixed(4)} · šum místnosti ${Mic.noise.toFixed(4)} · ${Sound.ctx.sampleRate} Hz · ${Sound.ctx.state} · síť: ${{ off: 'vyp.', loading: 'načítám', ready: 'ok', failed: 'chyba' }[Crepe.state]}${nn}`;
             if (p.freq < 0) { tn.style.opacity = 0.35; return; }
             const key = MIDI_TO_KEY[p.written];
             tn.style.opacity = 1; tn.textContent = writtenName(p.written);

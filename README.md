@@ -35,3 +35,10 @@ Before each commit that changes `css/` or `js/`, run `scripts/bump-version.sh`. 
 
 Add an entry to `SONGS` in `js/data.js`. Notes are written as `key:beats` (`g1:2` = g¹ half note), and `|` is a bar line.
 Available notes: `c1 d1 e1 f1 fis1 g1 a1 b1 h1 c2 cis2 d2 e2 f2 g2 a2`.
+
+## Rozpoznávání tónů
+
+Výšku tónu měří algoritmus YIN (`js/audio.js`). Oktávu navíc ověřuje malá neuronová síť
+[CREPE](https://github.com/marl/crepe) (MIT licence), která běží v prohlížeči přes TensorFlow.js.
+Obojí je přímo v repozitáři (`js/vendor/`), načítá se až se zapnutím mikrofonu (≈ 3,4 MB, pak z cache).
+Když se síť nenačte, aplikace funguje dál jen s YIN.

@@ -139,6 +139,58 @@ function fixOctave(buf, sr, p) {
   return f;
 }
 
+// Neuronová síť CREPE (Kim et al. 2018, MIT) – rozhoduje, ve které oktávě tón je.
+// Načítá se až se zapnutím mikrofonu (TensorFlow.js + model ≈ 3,4 MB, pak je v cache).
+const Crepe = {
+  state: 'off',          // off | loading | ready | failed
+  model: null, busy: false, lastRun: 0,
+  last: null,            // { freq, conf, t }
+  load() {
+    if (this.state !== 'off' || typeof document === 'undefined' || !document.createElement) return;
+    this.state = 'loading';
+    const v = window.APP_VERSION || '';
+    const script = src => new Promise((ok, fail) => {
+      if (window.tf) return ok();
+      const el = document.createElement('script');
+      el.src = src; el.onload = ok; el.onerror = fail; document.head.appendChild(el);
+    });
+    script('js/vendor/tf.min.js?v=' + v)
+      .then(() => tf.loadLayersModel('js/vendor/crepe/model.json?v=' + v))
+      .then(m => { this.model = m; tf.tidy(() => m.predict(tf.zeros([1, 1024]))); this.state = 'ready'; })
+      .catch(e => { console.warn('CREPE se nenačetl', e); this.state = 'failed'; });
+  },
+  // vstup: posledních ~64 ms zvuku; převzorkuje na 16 kHz (1024 vzorků) a vrátí {freq, conf}
+  run(buf, sr, t) {
+    if (this.state !== 'ready' || this.busy) return null;
+    this.busy = true; this.lastRun = t;
+    const r = sr / 16000, need = Math.ceil(1024 * r) + 2, start = Math.max(0, buf.length - need);
+    const x = new Float32Array(1024), half = Math.max(0, Math.floor(r / 2));
+    let mean = 0;
+    for (let i = 0; i < 1024; i++) {
+      const c = Math.round(start + i * r); let a = 0, k = 0;     // průměr okolí = jednoduchý dolní propust
+      for (let j = c - half; j <= c + half; j++) if (j >= 0 && j < buf.length) { a += buf[j]; k++; }
+      x[i] = k ? a / k : 0; mean += x[i];
+    }
+    mean /= 1024; let sd = 0;
+    for (let i = 0; i < 1024; i++) { x[i] -= mean; sd += x[i] * x[i]; }
+    sd = Math.sqrt(sd / 1024) || 1e-8;
+    for (let i = 0; i < 1024; i++) x[i] /= sd;
+    const out = tf.tidy(() => this.model.predict(tf.tensor2d(x, [1, 1024])));
+    return out.data().then(act => {
+      out.dispose();
+      let best = 0;
+      for (let i = 1; i < 360; i++) if (act[i] > act[best]) best = i;
+      let ws = 0, cs = 0;
+      for (let i = Math.max(0, best - 4); i <= Math.min(359, best + 4); i++) { ws += act[i]; cs += act[i] * (1997.3794084376191 + 20 * i); }
+      const res = { freq: 10 * Math.pow(2, cs / ws / 1200), conf: act[best], t };
+      this.last = res; this.busy = false;
+      return res;
+    }).catch(e => { this.busy = false; console.warn(e); return null; });
+  },
+  // je odhad čerstvý a jistý?
+  fresh(now) { return this.last && now - this.last.t < 200 && this.last.conf > 0.5 ? this.last : null; },
+};
+
 // Mikrofon: volá Mic.onPitch({freq, midi, written, writtenF, cents, rms, level, t}) – freq = -1 když neslyší tón.
 // level = hlasitost 0..1 vůči šumu místnosti (pro ukazatel „slyším tě“).
 const Mic = {
@@ -153,12 +205,13 @@ const Mic = {
       // iPad/Safari: po zapnutí mikrofonu se audio přepne a kontext bývá pozastavený
       if (ctx.state !== 'running') { try { await ctx.resume(); } catch (e) {} }
       const src = ctx.createMediaStreamSource(this.stream);
-      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048; this.analyser.smoothingTimeConstant = 0;
+      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 4096; this.analyser.smoothingTimeConstant = 0;
       // Safari zpracovává jen uzly napojené až do výstupu – proto analyzátor → tichý zesilovač → reproduktor
       this.sink = ctx.createGain(); this.sink.gain.value = 0;
       src.connect(this.analyser); this.analyser.connect(this.sink); this.sink.connect(ctx.destination);
       this.buf = new Float32Array(this.analyser.fftSize);
       this.active = true; this.error = null; this.history = [];
+      Crepe.load();
       const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
       loop();
       return true;
@@ -179,6 +232,7 @@ const Mic = {
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     this.analyser.getFloatTimeDomainData(this.buf);
     // RMS posledních 1024 vzorků (rychlé zachycení „dů“ mezi stejnými tóny)
+    const yb = this.buf.length > 2048 ? this.buf.subarray(this.buf.length - 2048) : this.buf;   // pro YIN stačí 2048
     let s = 0; const n = this.buf.length;
     for (let i = n - 1024; i < n; i++) s += this.buf[i] * this.buf[i];
     const rms = Math.sqrt(s / 1024);
@@ -188,9 +242,17 @@ const Mic = {
     let res = { freq: -1, rms, level, t: now };
     let p = null;
     if (now >= Sound.mutedUntil && rms > gate) {
-      p = yinPitch(this.buf, ctx.sampleRate);
+      p = yinPitch(yb, ctx.sampleRate);
       if (p && p.clarity > 0.6) {
-        p.freq = fixOctave(this.buf, ctx.sampleRate, p);
+        p.freq = fixOctave(yb, ctx.sampleRate, p);
+        // neuronová síť běží vedle (asynchronně, max. ~25× za s) a opravuje oktávu
+        if (now - Crepe.lastRun > 40) Crepe.run(this.buf, ctx.sampleRate, now);
+        const nn = Crepe.fresh(now);
+        if (nn) {
+          const d = 12 * Math.log2(nn.freq / p.freq);
+          if (Math.abs(d - 12) < 1) p.freq *= 2;
+          else if (Math.abs(d + 12) < 1) p.freq /= 2;
+        }
         this.history.push({ m: 69 + 12 * Math.log2(p.freq / 440), t: now });
       } else p = null;
     }
