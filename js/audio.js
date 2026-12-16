@@ -1,0 +1,169 @@
+// Zvuk: syntéza flétny, metronom, detekce výšky tónu (YIN).
+
+const Sound = {
+  ctx: null,
+  mutedUntil: 0, // performance.now() – mikrofon ignoruje vlastní zvuk aplikace
+  ensure() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
+  },
+  freqOfWritten(key) { return 440 * Math.pow(2, (NOTES[key].midi + 12 - 69) / 12); }, // sopránová flétna zní o oktávu výš
+  // samostatná sběrnice, kterou jde naráz umlčet (zastavení přehrávání)
+  bus() { const ctx = this.ensure(); const g = ctx.createGain(); g.connect(ctx.destination); return g; },
+  mute(ms) { this.mutedUntil = Math.max(this.mutedUntil, performance.now() + ms); },
+
+  // Flétnový tón: sinus + trochu trojúhelníku + šum dechu + vibrato
+  note(key, durSec = 0.8, when = 0, vol = 0.25, dest = null) {
+    const ctx = this.ensure();
+    const t0 = Math.max(ctx.currentTime, when || ctx.currentTime);
+    const f = this.freqOfWritten(key);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t0);
+    out.gain.linearRampToValueAtTime(vol, t0 + 0.04);
+    out.gain.setValueAtTime(vol, t0 + Math.max(0.05, durSec - 0.08));
+    out.gain.linearRampToValueAtTime(0, t0 + durSec);
+    out.connect(dest || ctx.destination);
+
+    const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
+    const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f;
+    const g2 = ctx.createGain(); g2.gain.value = 0.18;
+    const o3 = ctx.createOscillator(); o3.type = 'sine'; o3.frequency.value = f * 2;
+    const g3 = ctx.createGain(); g3.gain.value = 0.08;
+    // vibrato
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 5;
+    const lg = ctx.createGain(); lg.gain.setValueAtTime(0, t0); lg.gain.linearRampToValueAtTime(f * 0.004, t0 + 0.4);
+    lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+    o1.connect(out); o2.connect(g2); g2.connect(out); o3.connect(g3); g3.connect(out);
+    // šum dechu na začátku
+    const nb = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate);
+    const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const ns = ctx.createBufferSource(); ns.buffer = nb;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 1.5;
+    const ng = ctx.createGain(); ng.gain.value = 0.12;
+    ns.connect(bp); bp.connect(ng); ng.connect(out);
+
+    const stop = t0 + durSec + 0.05;
+    for (const o of [o1, o2, o3, lfo]) { o.start(t0); o.stop(stop); }
+    ns.start(t0);
+    const msUntilEnd = (stop - ctx.currentTime) * 1000;
+    this.mute(msUntilEnd + 350);
+  },
+
+  click(when = 0, accent = false, dest = null) {
+    const ctx = this.ensure();
+    const t0 = Math.max(ctx.currentTime, when || ctx.currentTime);
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.value = accent ? 220 : 160; // pod rozsahem detektoru
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(accent ? 0.5 : 0.32, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.06);
+    o.connect(g); g.connect(dest || ctx.destination);
+    o.start(t0); o.stop(t0 + 0.08);
+  },
+
+  // malá fanfára (hraje se, když mikrofon zrovna neposlouchá)
+  success() {
+    const ctx = this.ensure(); const t = ctx.currentTime;
+    [523, 659, 784, 1047].forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t + i * 0.08); g.gain.linearRampToValueAtTime(0.15, t + i * 0.08 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.08 + 0.3);
+      o.connect(g); g.connect(ctx.destination); o.start(t + i * 0.08); o.stop(t + i * 0.08 + 0.35);
+    });
+    this.mute(900);
+  },
+  oops() {
+    const ctx = this.ensure(); const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(330, t); o.frequency.linearRampToValueAtTime(220, t + 0.25);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.32);
+    this.mute(500);
+  },
+};
+
+// YIN – odhad základní frekvence
+function yinPitch(buf, sr, minF = 300, maxF = 2600, threshold = 0.15) {
+  const W = Math.floor(buf.length / 2);
+  const maxTau = Math.min(W - 1, Math.floor(sr / minF));
+  const minTau = Math.max(2, Math.floor(sr / maxF));
+  const d = new Float32Array(maxTau + 2);
+  for (let tau = 1; tau <= maxTau + 1; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+    d[tau] = s;
+  }
+  const c = new Float32Array(maxTau + 2); c[0] = 1;
+  let run = 0;
+  for (let tau = 1; tau <= maxTau + 1; tau++) { run += d[tau]; c[tau] = run ? d[tau] * tau / run : 1; }
+  let tau = -1;
+  for (let t = minTau; t <= maxTau; t++) {
+    if (c[t] < threshold) { while (t + 1 <= maxTau && c[t + 1] < c[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) return null;
+  const x0 = c[tau - 1], x1 = c[tau], x2 = c[tau + 1];
+  const den = x0 + x2 - 2 * x1;
+  const better = den ? tau + (x0 - x2) / (2 * den) : tau;
+  return { freq: sr / better, clarity: 1 - x1 };
+}
+
+// Mikrofon: volá Mic.onPitch({freq, midi, written, cents, rms}) – freq = -1 když je ticho
+const Mic = {
+  stream: null, analyser: null, buf: null, raf: 0, onPitch: null, active: false, error: null,
+  history: [],
+  gate: 0.01,
+  async start() {
+    if (this.active) return true;
+    try {
+      const ctx = Sound.ensure();
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const src = ctx.createMediaStreamSource(this.stream);
+      this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 2048;
+      src.connect(this.analyser);
+      this.buf = new Float32Array(this.analyser.fftSize);
+      this.active = true; this.error = null;
+      const loop = () => { this.tick(); this.raf = requestAnimationFrame(loop); };
+      loop();
+      return true;
+    } catch (e) {
+      this.error = e; console.warn('Mikrofon nedostupný', e);
+      return false;
+    }
+  },
+  stop() {
+    cancelAnimationFrame(this.raf);
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; this.active = false; this.onPitch = null; this.history = [];
+  },
+  tick() {
+    if (!this.analyser || !this.onPitch) return;
+    this.analyser.getFloatTimeDomainData(this.buf);
+    // RMS posledních 1024 vzorků (rychlé zachycení „dů“ mezi stejnými tóny)
+    let s = 0; const n = this.buf.length;
+    for (let i = n - 1024; i < n; i++) s += this.buf[i] * this.buf[i];
+    const rms = Math.sqrt(s / 1024);
+    const now = performance.now();
+    let res = { freq: -1, rms, t: now };
+    if (now >= Sound.mutedUntil && rms > this.gate) {
+      const p = yinPitch(this.buf, Sound.ctx.sampleRate);
+      if (p && p.clarity > 0.8) {
+        const midiF = 69 + 12 * Math.log2(p.freq / 440);
+        this.history.push(midiF); if (this.history.length > 5) this.history.shift();
+        const sorted = [...this.history].sort((a, b) => a - b);
+        const med = sorted[Math.floor(sorted.length / 2)];
+        const midi = Math.round(med);
+        res = { freq: p.freq, midi, written: midi - 12, cents: Math.round((med - midi) * 100), rms, t: now };
+      } else this.history = [];
+    } else this.history = [];
+    this.onPitch(res);
+  },
+};
+
+function writtenName(written) {
+  if (MIDI_TO_KEY[written]) return NOTES[MIDI_TO_KEY[written]].name;
+  const pc = ((written % 12) + 12) % 12, oct = Math.floor(written / 12) - 4;
+  const sup = ['⁰','¹','²','³','⁴'][oct] || '';
+  return PC_NAMES[pc] + sup;
+}
