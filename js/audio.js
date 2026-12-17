@@ -145,23 +145,46 @@ const Crepe = {
   state: 'off',          // off | loading | ready | failed
   model: null, busy: false, lastRun: 0,
   last: null,            // { freq, conf, t }
+  error: '', backend: '',
   load() {
     if (this.state !== 'off' || typeof document === 'undefined' || !document.createElement) return;
     this.state = 'loading';
+    this.init().catch(e => { this.error = (this.error ? this.error + ' | ' : '') + (e && e.message || e); this.state = 'failed'; console.warn('CREPE se nenačetl', this.error); });
+  },
+  async init() {
     const v = window.APP_VERSION || '';
-    const script = src => new Promise((ok, fail) => {
-      if (window.tf) return ok();
+    if (!window.tf) await new Promise((ok, fail) => {
       const el = document.createElement('script');
-      el.src = src; el.onload = ok; el.onerror = fail; document.head.appendChild(el);
+      el.src = 'js/vendor/tf.min.js?v=' + v; el.onload = ok; el.onerror = () => fail(new Error('tf.min.js se nestáhl'));
+      document.head.appendChild(el);
     });
-    script('js/vendor/tf.min.js?v=' + v)
-      .then(() => tf.loadLayersModel('js/vendor/crepe/model.json?v=' + v))
-      .then(m => { this.model = m; tf.tidy(() => m.predict(tf.zeros([1, 1024]))); this.state = 'ready'; })
-      .catch(e => { console.warn('CREPE se nenačetl', e); this.state = 'failed'; });
+    if (!window.tf) throw new Error('TensorFlow.js se nespustil (starý prohlížeč?)');
+    // nejdřív grafika (WebGL), když selže nebo počítá špatně, tak procesor
+    for (const b of ['webgl', 'cpu']) {
+      try {
+        if (!(await tf.setBackend(b))) throw new Error('nejde zapnout');
+        await tf.ready();
+        this.model = await tf.loadLayersModel('js/vendor/crepe/model.json?v=' + v);
+        // samotest: d² (1174,66 Hz) musí síť poznat
+        this.testing = true;
+        const sr = 48000, t = new Float32Array(4096);
+        for (let i = 0; i < t.length; i++) t[i] = 0.1 * Math.sin(2 * Math.PI * 1174.66 * i / sr) + 0.03 * Math.sin(4 * Math.PI * 1174.66 * i / sr);
+        const r = await this.run(t, sr, 0);
+        this.testing = false; this.last = null; this.lastRun = 0;
+        if (!r || Math.abs(1200 * Math.log2(r.freq / 1174.66)) > 50) throw new Error('samotest selhal' + (r ? ` (${Math.round(r.freq)} Hz)` : ''));
+        this.backend = b; this.state = 'ready';
+        return;
+      } catch (e) {
+        this.testing = false;
+        this.error = (this.error ? this.error + ' | ' : '') + b + ': ' + (e && e.message || e);
+        console.warn('CREPE', b, e);
+      }
+    }
+    throw new Error('žádný backend nefunguje');
   },
   // vstup: posledních ~64 ms zvuku; převzorkuje na 16 kHz (1024 vzorků) a vrátí {freq, conf}
   run(buf, sr, t) {
-    if (this.state !== 'ready' || this.busy) return null;
+    if ((this.state !== 'ready' && !this.testing) || this.busy) return null;
     this.busy = true; this.lastRun = t;
     const r = sr / 16000, need = Math.ceil(1024 * r) + 2, start = Math.max(0, buf.length - need);
     const x = new Float32Array(1024), half = Math.max(0, Math.floor(r / 2));
@@ -188,7 +211,7 @@ const Crepe = {
     }).catch(e => { this.busy = false; console.warn(e); return null; });
   },
   // je odhad čerstvý a jistý?
-  fresh(now) { return this.last && now - this.last.t < 200 && this.last.conf > 0.5 ? this.last : null; },
+  fresh(now) { return this.last && now - this.last.t < 300 && this.last.conf > 0.5 ? this.last : null; },
 };
 
 // Mikrofon: volá Mic.onPitch({freq, midi, written, writtenF, cents, rms, level, t}) – freq = -1 když neslyší tón.
