@@ -156,12 +156,15 @@ const Crepe = {
     const v = window.APP_VERSION || '';
     // každý krok má časový limit, ať načítání nikdy nevisí donekonečna
     const step = (name, ms, p) => { this.stage = name; return Promise.race([p, new Promise((_, fail) => setTimeout(() => fail(new Error(name + ': trvá moc dlouho (' + ms / 1000 + ' s)')), ms))]); };
-    if (!window.tf) await step('stahuji knihovnu', 45000, new Promise((ok, fail) => {
+    // pozor: prvek s id="tf" na stránce se taky jmenuje window.tf – proto kontrola setBackend
+    const hasTf = () => window.tf && typeof window.tf.setBackend === 'function';
+    if (!hasTf()) await step('stahuji knihovnu', 45000, new Promise((ok, fail) => {
       const el = document.createElement('script');
       el.src = 'js/vendor/tf.min.js?v=' + v; el.onload = ok; el.onerror = () => fail(new Error('tf.min.js se nestáhl'));
       document.head.appendChild(el);
     }));
-    if (!window.tf) throw new Error('TensorFlow.js se nespustil (starý prohlížeč?)');
+    if (!hasTf()) throw new Error('TensorFlow.js se nespustil (starý prohlížeč?)');
+    const tf = this.tf = window.tf;
     // nejdřív grafika (WebGL), když selže, visí nebo počítá špatně, tak procesor
     for (const b of ['webgl', 'cpu']) {
       try {
@@ -202,6 +205,7 @@ const Crepe = {
     for (let i = 0; i < 1024; i++) { x[i] -= mean; sd += x[i] * x[i]; }
     sd = Math.sqrt(sd / 1024) || 1e-8;
     for (let i = 0; i < 1024; i++) x[i] /= sd;
+    const tf = this.tf;
     const out = tf.tidy(() => this.model.predict(tf.tensor2d(x, [1, 1024])));
     return out.data().then(act => {
       out.dispose();

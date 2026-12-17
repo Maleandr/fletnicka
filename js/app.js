@@ -846,7 +846,7 @@ const SCREENS = {
         <div class="tuner-note" id="tn">–</div>
         <div class="gauge"><div class="gauge-zone"></div><div class="needle" id="nd"></div></div>
         <div class="gauge-labels"><span>níž ◀</span><span>✔</span><span>▶ výš</span></div>
-        <p id="tf" class="muted">🎤 Zapínám mikrofon…</p>
+        <p id="tfreq" class="muted">🎤 Zapínám mikrofon…</p>
         ${micLevelHTML}
         <p class="muted small" id="tdiag"></p>
         <p class="tip">💡 Když je tón moc vysoko, foukej jemněji. Když je moc nízko, foukej trochu víc.</p>
@@ -888,10 +888,10 @@ const SCREENS = {
       },
       mount(r) {
         Mic.start().then(ok => {
-          if (!ok) { r.querySelector('#tf').textContent = '🙉 Mikrofon není dostupný. Povol ho v prohlížeči.'; return; }
-          r.querySelector('#tf').textContent = 'Zahraj dlouhý tón…';
+          if (!ok) { r.querySelector("#tfreq").textContent = '🙉 Mikrofon není dostupný. Povol ho v prohlížeči.'; return; }
+          r.querySelector("#tfreq").textContent = 'Zahraj dlouhý tón…';
           Mic.onPitch = p => {
-            const tn = r.querySelector('#tn'), nd = r.querySelector('#nd'), tf = r.querySelector('#tf');
+            const tn = r.querySelector('#tn'), nd = r.querySelector('#nd'), tf = r.querySelector("#tfreq");
             if (!tn) return;
             showLevel(r, p);
             const nn = Crepe.last && performance.now() - Crepe.last.t < 300 ? ` ${writtenName(Math.round(69 + 12 * Math.log2(Crepe.last.freq / 440)) - 12)} ${Math.round(Crepe.last.conf * 100)} %` : '';
