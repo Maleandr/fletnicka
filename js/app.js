@@ -895,7 +895,7 @@ const SCREENS = {
             if (!tn) return;
             showLevel(r, p);
             const nn = Crepe.last && performance.now() - Crepe.last.t < 300 ? ` ${writtenName(Math.round(69 + 12 * Math.log2(Crepe.last.freq / 440)) - 12)} ${Math.round(Crepe.last.conf * 100)} %` : '';
-            r.querySelector('#tdiag').textContent = `hlasitost ${p.rms.toFixed(4)} · šum místnosti ${Mic.noise.toFixed(4)} · ${Sound.ctx.sampleRate} Hz · ${Sound.ctx.state} · síť: ${{ off: 'vyp.', loading: 'načítám', ready: 'ok ' + Crepe.backend, failed: 'chyba' }[Crepe.state]}${nn}${Crepe.state === 'failed' ? ' – ' + Crepe.error : ''}`;
+            r.querySelector('#tdiag').textContent = `hlasitost ${p.rms.toFixed(4)} · šum místnosti ${Mic.noise.toFixed(4)} · ${Sound.ctx.sampleRate} Hz · ${Sound.ctx.state} · síť: ${{ off: 'vyp.', loading: 'načítám – ' + Crepe.stage + (Crepe.error ? ' (' + Crepe.error + ')' : ''), ready: 'ok ' + Crepe.backend, failed: 'chyba' }[Crepe.state]}${nn}${Crepe.state === 'failed' ? ' – ' + Crepe.error : ''}`;
             if (p.freq < 0) { tn.style.opacity = 0.35; return; }
             const key = MIDI_TO_KEY[p.written];
             tn.style.opacity = 1; tn.textContent = writtenName(p.written);

@@ -151,28 +151,32 @@ const Crepe = {
     this.state = 'loading';
     this.init().catch(e => { this.error = (this.error ? this.error + ' | ' : '') + (e && e.message || e); this.state = 'failed'; console.warn('CREPE se nenačetl', this.error); });
   },
+  stage: '',
   async init() {
     const v = window.APP_VERSION || '';
-    if (!window.tf) await new Promise((ok, fail) => {
+    // každý krok má časový limit, ať načítání nikdy nevisí donekonečna
+    const step = (name, ms, p) => { this.stage = name; return Promise.race([p, new Promise((_, fail) => setTimeout(() => fail(new Error(name + ': trvá moc dlouho (' + ms / 1000 + ' s)')), ms))]); };
+    if (!window.tf) await step('stahuji knihovnu', 45000, new Promise((ok, fail) => {
       const el = document.createElement('script');
       el.src = 'js/vendor/tf.min.js?v=' + v; el.onload = ok; el.onerror = () => fail(new Error('tf.min.js se nestáhl'));
       document.head.appendChild(el);
-    });
+    }));
     if (!window.tf) throw new Error('TensorFlow.js se nespustil (starý prohlížeč?)');
-    // nejdřív grafika (WebGL), když selže nebo počítá špatně, tak procesor
+    // nejdřív grafika (WebGL), když selže, visí nebo počítá špatně, tak procesor
     for (const b of ['webgl', 'cpu']) {
       try {
-        if (!(await tf.setBackend(b))) throw new Error('nejde zapnout');
-        await tf.ready();
-        this.model = await tf.loadLayersModel('js/vendor/crepe/model.json?v=' + v);
+        this.busy = false; this.testing = false;
+        if (!(await step('zapínám ' + b, 15000, tf.setBackend(b)))) throw new Error('nejde zapnout');
+        await step('spouštím ' + b, 15000, tf.ready());
+        this.model = await step('stahuji model (' + b + ')', 45000, tf.loadLayersModel('js/vendor/crepe/model.json?v=' + v));
         // samotest: d² (1174,66 Hz) musí síť poznat
         this.testing = true;
         const sr = 48000, t = new Float32Array(4096);
         for (let i = 0; i < t.length; i++) t[i] = 0.1 * Math.sin(2 * Math.PI * 1174.66 * i / sr) + 0.03 * Math.sin(4 * Math.PI * 1174.66 * i / sr);
-        const r = await this.run(t, sr, 0);
+        const r = await step('samotest (' + b + ')', 20000, Promise.resolve(this.run(t, sr, 0)));
         this.testing = false; this.last = null; this.lastRun = 0;
         if (!r || Math.abs(1200 * Math.log2(r.freq / 1174.66)) > 50) throw new Error('samotest selhal' + (r ? ` (${Math.round(r.freq)} Hz)` : ''));
-        this.backend = b; this.state = 'ready';
+        this.backend = b; this.state = 'ready'; this.stage = '';
         return;
       } catch (e) {
         this.testing = false;
