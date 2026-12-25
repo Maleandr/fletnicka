@@ -125,7 +125,7 @@ function staffSVG(items, o = {}) {
     let g = `<g class="nt" id="${o.idPrefix || 'n'}${p.ni}" data-x="${X}">`;
     g += `<rect class="bg" x="${X - 17}" y="${top - 30}" width="34" height="${4 * gap + 64 + (o.names ? 26 : 0)}" rx="10"/>`;
     if (n.step <= 0) g += `<line x1="${X - 12}" x2="${X + 12}" y1="${yOf(0)}" y2="${yOf(0)}" class="sl"/>`;
-    if (n.step >= 12) g += `<line x1="${X - 12}" x2="${X + 12}" y1="${yOf(12)}" y2="${yOf(12)}" class="sl"/>`;
+    for (let L = 12; L <= n.step; L += 2) g += `<line x1="${X - 12}" x2="${X + 12}" y1="${yOf(L)}" y2="${yOf(L)}" class="sl"/>`;
     if (n.acc) g += `<text x="${X - 22}" y="${y + 5}" class="acc" fill="${col}">${n.acc}</text>`;
     g += `<ellipse cx="${X}" cy="${y}" rx="${rx}" ry="${gap * 0.45}" transform="rotate(-20 ${X} ${y})" fill="${filled ? col : '#fff'}" stroke="${col}" stroke-width="2.2"/>`;
     if (p.dur < 4) {
@@ -396,24 +396,26 @@ function SongPlayer(el, song, { onDone }) {
   const notes = songNotes(items);
   let bpm = song.bpm, mode = null, idx = -1, timers = [], bus = null, mistakes = 0, manual = false;
   let lastMatch = 0, hold = 0, lastT = 0, needRelease = false, peak = 0, wrongHold = 0, wrongCounted = false, tempoState = null;
-  let hard = false;
+  const second = song.second ? songNotes(parseSong(song.second)) : null;
+  let hard = !!song.sight;
   const staff = () => staffSVG(items, { names: S.settings.showNames && !hard, color: S.settings.colorNotes && !hard, idPrefix: 'sn', scale: 1.35 });
   el.innerHTML = `
     <div class="card song-head">
       <div class="row center wrap">
-        <button class="btn" data-s="demo">🔊 Poslechnout</button>
+        ${song.sight ? '' : '<button class="btn" data-s="demo">🔊 Poslechnout</button>'}
         <button class="btn primary" data-s="wait">🐢 Hrát – počká na tebe</button>
         <button class="btn" data-s="tempo">🎵 Hrát v tempu</button>
         <button class="btn danger hidden" data-s="stop">⏹ Stop</button>
       </div>
       <label class="tempo">Tempo <input type="range" min="40" max="160" step="2" value="${bpm}" id="bpm"> <b id="bpmv">${bpm}</b></label>
-      <label class="tempo"><input type="checkbox" id="hard"> 🙈 Těžší: bez barev, názvů a hmatů</label>
+      ${second ? '<label class="tempo"><input type="checkbox" id="duo"> 🎧 V tempu hraj druhý hlas (jen se sluchátky!)</label>' : ''}
+      <label class="tempo ${song.sight ? 'hidden' : ''}"><input type="checkbox" id="hard" ${hard ? 'checked' : ''}> 🙈 Těžší: bez barev, názvů a hmatů</label>
     </div>
     <div class="play-area">
       <div class="card staff-scroll" id="scroll">${staff()}</div>
-      <div class="card fing-side"><div id="cur-name" class="note-mid">👀</div><div id="cur-fing"></div></div>
+      <div class="card fing-side ${hard ? 'hidden' : ''}"><div id="cur-name" class="note-mid">👀</div><div id="cur-fing"></div></div>
     </div>
-    <div class="heard" id="heard">Nejdřív si písničku poslechni 👂, pak ji zahraj!</div>
+    <div class="heard" id="heard">${song.sight ? 'Prohlédni si noty, v duchu si je zahraj – a pak do toho! 👓' : 'Nejdřív si písničku poslechni 👂, pak ji zahraj!'}</div>
     ${micLevelHTML}
     <div class="countdown hidden" id="count"></div>`;
   const $ = id => el.querySelector('#' + id);
@@ -443,10 +445,14 @@ function SongPlayer(el, song, { onDone }) {
     $('count').classList.add('hidden');
     setButtons();
   }
+  function playSecond(t0, spb, total) {
+    for (const n of second || []) if (n.start < total) Sound.note(n.key, Math.min(n.dur, total - n.start) * spb * 0.92, t0 + n.start * spb, 0.1, bus);
+  }
   function demo() {
     stopAll(); clearMarks(); mode = 'demo'; setButtons();
     const ctx = Sound.ensure(); bus = Sound.bus();
     const spb = 60 / bpm, t0 = ctx.currentTime + 0.3; let t = t0;
+    playSecond(t0, spb, notes[notes.length - 1].start + notes[notes.length - 1].dur);
     notes.forEach((n, i) => {
       t = t0 + n.start * spb;
       Sound.note(n.key, n.dur * spb * 0.92, t, 0.25, bus);
@@ -512,6 +518,7 @@ function SongPlayer(el, song, { onDone }) {
     timers.push(setTimeout(() => $('count').classList.add('hidden'), (lead + beats * spb) * 1000));
     const starts = notes.map(n => n.start), last = notes[notes.length - 1], total = last.start + last.dur;
     for (let b = 0; b < Math.ceil(total); b++) Sound.click(t0 + b * spb, b % beats === 0, bus);
+    if (second && $('duo').checked) playSecond(t0, spb, total);
     tempoState = { t0, spb, starts, total, okMs: notes.map(() => 0), cur: -1, hits: 0 };
     heard('🎵 Po odpočtu začni hrát!');
     Mic.onPitch = p => {
@@ -558,6 +565,148 @@ function SongPlayer(el, song, { onDone }) {
   window.addEventListener('keydown', key);
   setButtons();
   return () => { stopAll(); window.removeEventListener('keydown', key); };
+}
+
+/* ---------------- Komponenta: Dlouhý tón (rovnost tónu) ---------------- */
+function LongTone(el, { notes, secs, onDone }) {
+  let i = 0, held = 0, lastT = 0, lastOk = 0, pts = [], done = false, pause = 0, scores = [];
+  el.innerHTML = `<div class="game">
+    <div class="dots" id="dots"></div>
+    <div class="game-main"><div class="card target-card"><div id="tstaff"></div><div class="note-big" id="tname"></div></div>
+    <div class="card fing-card" id="tfing"></div></div>
+    <div class="card"><svg class="trace" viewBox="0 0 600 130" preserveAspectRatio="none"><rect class="zone" x="0" y="45" width="600" height="40"/><line class="mid" x1="0" x2="600" y1="65" y2="65"/><polyline id="tr" points=""/></svg></div>
+    <div class="heard" id="heard">🎤 Zapínám mikrofon…</div>
+    <div class="meter"><div class="meter-fill" id="mf"></div></div>${micLevelHTML}
+    <div class="row center"><button class="btn ghost small" data-g="skip">Přeskočit tón ⏭</button></div></div>`;
+  const $ = id => el.querySelector('#' + id);
+  const show = () => {
+    const k = notes[i], n = NOTES[k];
+    $('dots').innerHTML = notes.map((_, j) => `<span class="dot ${j < i ? 'done' : j === i ? 'cur' : ''}"></span>`).join('');
+    $('tstaff').innerHTML = staffSVG([{ key: k, dur: 4 }], { single: true, scale: 1.5, color: S.settings.colorNotes });
+    $('tname').textContent = n.name; $('tname').style.color = n.color; $('tfing').innerHTML = fingeringSVG(k);
+    reset();
+  };
+  const reset = () => { held = 0; pts = []; $('tr').setAttribute('points', ''); $('mf').style.width = '0%'; };
+  const advance = score => {
+    scores.push(score); i++;
+    if (i >= notes.length) { done = true; Mic.onPitch = null; onDone(Math.max(1, Math.round(sum(scores) / scores.length)), `Nejrovnější tóny: ${scores.filter(x => x === 3).length} z ${notes.length}`); }
+    else show();
+  };
+  el.onclick = e => { if (e.target.closest('[data-g="skip"]') && !done && performance.now() > pause) advance(1); };
+  show();
+  Mic.start().then(ok => {
+    if (done) return;
+    if (!ok) { $('heard').innerHTML = '🙉 Bez mikrofonu rovnost tónu nezměřím. Drž tón a počítej v duchu, pak dej „Přeskočit“.'; return; }
+    $('heard').textContent = `🎤 Nadechni se a drž tón ${secs} vteřiny nebo déle.`;
+    Mic.onPitch = p => {
+      const dt = lastT ? Math.min(100, p.t - lastT) : 16; lastT = p.t;
+      if (done || p.t < pause) return;
+      showLevel(el, p);
+      const m = matchNote(p, NOTES[notes[i]].midi);
+      if (m !== 'yes') {
+        if (held && p.t - lastOk > 250) { $('heard').innerHTML = held > 1000 ? `Vydržela jsi ${(held / 1000).toFixed(1)} s. Nádech a znovu! 🎈` : '🎤 Zkus to znovu, klidně.'; reset(); }
+        else if (m !== 'none' && !held) $('heard').innerHTML = m === 'low' ? LOW_TIP : m === 'octave' ? 'Foukej jemněji 🌬️' : `Slyším <b>${writtenName(p.written)}</b>`;
+        return;
+      }
+      held += dt; lastOk = p.t;
+      const d = p.writtenF - NOTES[notes[i]].midi;
+      if (held > 300) pts.push((d - 12 * Math.round(d / 12)) * 100);      // nasazení tónu se nepočítá
+      const step = Math.max(1, Math.ceil(pts.length / 200)), avg = pts.length ? sum(pts) / pts.length : 0;
+      $('tr').setAttribute('points', pts.filter((_, j) => j % step === 0).map((c, j, a) => `${(j / Math.max(1, a.length - 1) * 600 * Math.min(1, held / (secs * 1000))).toFixed(1)},${Math.max(4, Math.min(126, 65 - (c - avg) * 1.6)).toFixed(1)}`).join(' '));
+      $('mf').style.width = Math.min(100, held / secs / 10) + '%';
+      $('heard').textContent = `〰️ ${(held / 1000).toFixed(1)} s – drž rovně…`;
+      if (held >= secs * 1000) {
+        const sc = toneScore(pts); pause = p.t + 1800; Sound.success();
+        $('heard').innerHTML = `<b class="ok">${['', 'Vydržela jsi to! Příště zkus rovnější dech.', 'Hezky rovný tón!', 'Úplně rovná čára! ✨'][sc]}</b>`;
+        setTimeout(() => { if (!done) advance(sc); }, 1700);
+      }
+    };
+  });
+  return () => { done = true; Mic.onPitch = null; };
+}
+// rovnost tónu: směrodatná odchylka v centech
+function toneScore(pts) {
+  const a = sum(pts) / pts.length, sd = Math.sqrt(sum(pts.map(x => (x - a) ** 2)) / pts.length);
+  return sd <= 9 ? 3 : sd <= 18 ? 2 : 1;
+}
+
+/* ---------------- Komponenta: Artikulace (staccato / legato) ---------------- */
+// Měří hlasitost: tón „zní“ nad 35 % špičky, „ticho“ je pod 20 %.
+function articTracker() {
+  let peak = 0, on = false, t0 = 0;
+  return p => {
+    peak = Math.max(peak * 0.9985, p.rms);
+    if (!on && p.rms > peak * 0.35 && p.freq > 0) { on = true; t0 = p.t; return { start: true }; }
+    if (on && p.rms < peak * 0.2) { on = false; return { end: true, ms: p.t - t0 }; }
+    return null;
+  };
+}
+function Artic(el, { style, notes, onDone }) {
+  const stac = style === 'staccato', NEED = 8;
+  const seq = stac ? Array(NEED).fill(notes[0]) : notes;
+  let done = false, i = 0, good = 0, breaks = 0, hold = 0, lastT = 0, playing = false, right = false, track = articTracker();
+  el.innerHTML = `<div class="game">
+    <div class="card staff-scroll">${staffSVG(seq.map(key => ({ key, dur: stac ? 0.5 : 1 })), { names: S.settings.showNames, color: S.settings.colorNotes, idPrefix: 'ar', scale: 1.35 })}</div>
+    <p class="tip">💡 ${stac ? 'Hraj krátce a odděleně: „dyt – dyt – dyt“. Mezi tóny musí být ticho.' : 'Nasaď jazykem jen první tón a pak měň jen prsty. Vzduch nesmí přestat!'}</p>
+    <div class="heard" id="heard">🎤 Zapínám mikrofon…</div>${micLevelHTML}
+    <div class="row center"><button class="btn ghost small" data-g="skip">✅ Zahrála jsem to</button></div></div>`;
+  const say = h => { el.querySelector('#heard').innerHTML = h; };
+  const mark = (j, c) => { const n = el.querySelector('#ar' + j); if (n) n.classList.add(c); };
+  const clear = () => el.querySelectorAll('.nt').forEach(n => n.classList.remove('hit', 'miss', 'cur'));
+  const end = (st, tx) => { if (done) return; done = true; Mic.onPitch = null; Sound.success(); setTimeout(() => onDone(st, tx), 700); };
+  el.onclick = e => { if (e.target.closest('[data-g="skip"]')) end(1, 'Hotovo!'); };
+  mark(0, 'cur');
+  Mic.start().then(ok => {
+    if (done) return;
+    if (!ok) { say('🙉 Mikrofon není dostupný – zahraj cvičení a klikni na „Zahrála jsem to“.'); return; }
+    say(stac ? `🎤 Zahraj ${NEED} krátkých tónů.` : '🎤 Zahraj celou řadu jedním dechem.');
+    Mic.onPitch = p => {
+      if (done) return;
+      const dt = lastT ? Math.min(100, p.t - lastT) : 16; lastT = p.t;
+      showLevel(el, p);
+      const ev = track(p), m = matchNote(p, NOTES[seq[i]].midi);
+      if (stac) {
+        if (ev && ev.start) right = false;
+        if (m === 'yes') right = true;
+        if (ev && ev.end && ev.ms > 40) {
+          if (!right) { say(`Teď má být <b>${NOTES[seq[i]].name}</b>.`); return; }
+          const okLen = ev.ms <= 350; if (okLen) good++;
+          mark(i, okLen ? 'hit' : 'miss'); i++;
+          say(okLen ? '🐇 Hop! Krátké a jasné.' : '🐌 Tenhle byl dlouhý. Zkus „dyt“!');
+          if (i >= NEED) end(good >= 7 ? 3 : good >= 5 ? 2 : 1, `Krátkých tónů: ${good} z ${NEED}`);
+          else mark(i, 'cur');
+        }
+        return;
+      }
+      if (ev && ev.end && playing) { breaks++; say('✂️ Vzduch se přerušil – hraj dál, zkus to vázaně.'); }
+      if (m === 'yes') { hold += dt; if (hold >= 90) { playing = true; hold = 0; mark(i, 'hit'); i++; if (i >= seq.length) { clear(); end(breaks === 0 ? 3 : breaks <= 2 ? 2 : 1, breaks ? `Přerušení: ${breaks}` : 'Celé jedním dechem!'); } else mark(i, 'cur'); } }
+      else hold = 0;
+    };
+  });
+  return () => { done = true; Mic.onPitch = null; };
+}
+
+/* ---------------- Čtení z listu: náhodná melodie ---------------- */
+const SIGHT = [null,
+  { keys: ['g1', 'a1', 'h1', 'c2', 'd2'], home: 'g1', bpm: 66, rh: [[1, 1, 1, 1], [1, 1, 2], [2, 1, 1], [2, 2]], leap: 0 },
+  { keys: ['d1', 'e1', 'fis1', 'g1', 'a1', 'h1', 'c2', 'd2', 'e2'], home: 'g1', bpm: 72, rh: [[1, 1, 1, 1], [0.5, 0.5, 1, 1, 1], [1, 1, 0.5, 0.5, 1], [1.5, 0.5, 2], [1, 1, 1, -1]], leap: 0.25 },
+  { keys: ['d1', 'e1', 'fis1', 'g1', 'a1', 'h1', 'cis2', 'd2', 'e2', 'fis2', 'g2', 'a2'], home: 'd2', bpm: 80, rh: [[0.5, 0.5, 0.5, 0.5, 1, 1], [1.5, 0.5, 0.5, 0.5, 1], [0.5, 0.25, 0.25, 0.5, 0.5, 1, -1], [1, 0.5, 0.5, 1.5, 0.5]], leap: 0.4 }];
+function sightSong(level) {
+  const L = SIGHT[level], bars = [], hi = L.home; let i = L.keys.indexOf(hi), dir = 1;
+  for (let b = 0; b < 4; b++) {
+    const last = b === 3, r = last ? [1, 1, 2] : pick(L.rh);
+    bars.push(r.map((d, j) => {
+      if (d < 0) return 'r:' + -d;
+      if (last && j === 2) return hi + ':2';
+      const k = L.keys[i];
+      if (Math.random() < 0.35) dir = -dir;
+      const st = Math.random() < L.leap ? 2 : 1;
+      if (i + dir * st < 0 || i + dir * st >= L.keys.length) dir = -dir;
+      i += dir * st;
+      return k + ':' + d;
+    }).join(' '));
+  }
+  return { id: 'sight', title: 'Čtení z listu', emoji: '👓', bpm: L.bpm, beats: 4, level, sight: true, notes: bars.join(' | ') };
 }
 
 /* ---------------- Obrazovky ---------------- */
@@ -666,7 +815,7 @@ const SCREENS = {
     const html = LESSONS.map((l, i) => {
       const st = S.lessons[l.id] || 0, un = lessonUnlocked(i), cur = i === nli && !st;
       const off = Math.round(Math.sin(i * 0.9) * 90);
-      const kind = { info: 'Povídání', note: 'Nový tón', song: 'Písnička', quiz: 'Kvíz' }[l.type];
+      const kind = { info: 'Povídání', note: 'Nový tón', song: 'Písnička', quiz: 'Kvíz', long: 'Trénink tónu', artic: 'Technika', sight: 'Čtení z listu' }[l.type];
       return `<div class="pnode" style="transform:translateX(${off}px)">
         <button class="pbtn ${st ? 'done' : ''} ${cur ? 'cur' : ''} ${un ? '' : 'locked'}" ${un ? `data-go="lesson" data-p='${P({ i })}'` : 'disabled'}>
           ${un ? l.emoji : '🔒'}
@@ -733,6 +882,12 @@ const SCREENS = {
           const song = SONGS.find(s => s.id === l.song);
           host.innerHTML = `<div class="card song-intro"><h2>${song.emoji} ${esc(song.title)}</h2><p>Tóny v písničce: ${[...new Set(songNotes(parseSong(song.notes)).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi).map(k => `<span class="pill" style="--c:${NOTES[k].color}">${NOTES[k].name}</span>`).join(' ')}</p></div><div id="sp"></div>`;
           cleanup = SongPlayer(host.querySelector('#sp'), song, { onDone: (s, t) => finish(s, t) });
+        } else if (l.type === 'long') {
+          cleanup = LongTone(host, { notes: l.notes, secs: l.secs, onDone: finish });
+        } else if (l.type === 'artic') {
+          cleanup = Artic(host, { style: l.style, notes: l.notes, onDone: finish });
+        } else if (l.type === 'sight') {
+          cleanup = SongPlayer(host, sightSong(l.level), { onDone: (s, t) => finish(s, t) });
         } else if (l.type === 'quiz') {
           cleanup = Quiz(host, { type: l.quiz, notes: l.notes, onDone: (s, sc) => finish(s, `Správně ${sc} z 10.`) });
         }
@@ -743,7 +898,7 @@ const SCREENS = {
 
   songs() {
     return {
-      html: topbar('Písničky') + [['carol', '🎄 Vánoční koledy'], ['folk', '🌾 Lidové písničky'], [undefined, '🎶 Další písničky'], ['scale', '🪜 Stupnice a cvičení']].map(([cat, h]) => `<h2 class="sec">${h}</h2><div class="list">${SONGS.filter(s => s.cat === cat).map(s => {
+      html: topbar('Písničky') + [['carol', '🎄 Vánoční koledy'], ['folk', '🌾 Lidové písničky'], ['classic', '🎻 Klasika'], ['duet', '👯 Dueta'], [undefined, '🎶 Další písničky'], ['scale', '🪜 Stupnice a cvičení']].map(([cat, h]) => `<h2 class="sec">${h}</h2><div class="list">${SONGS.filter(s => s.cat === cat).map(s => {
         const ks = [...new Set(songNotes(parseSong(s.notes)).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi);
         return `<button class="card song-row" data-go="song" data-p='${P({ id: s.id })}'>
           <span class="song-emoji">${s.emoji}</span>
@@ -822,7 +977,39 @@ const SCREENS = {
         <button class="tile t2" data-go="quiz" data-p='${P({ type: 'staff' })}'><span>🎼</span>Poznej notu<small>Jak se jmenuje nota?</small></button>
         <button class="tile t3" data-go="quiz" data-p='${P({ type: 'fingering' })}'><span>🖐️</span>Poznej hmat<small>Který tón má tenhle hmat?</small></button>
         <button class="tile t4" data-go="quiz" data-p='${P({ type: 'ear' })}'><span>👂</span>Co slyšíš?<small>Poznej tón podle sluchu</small></button>
+        <button class="tile t5" data-go="game-long"><span>🌬️</span>Dlouhý tón<small>Udrž rovnou čáru</small></button>
+        ${[1, 2, 3].map(n => `<button class="tile t${5 + n}" data-go="sight" data-p='${P({ level: n })}'><span>👓</span>Čtení z listu ${n}<small>${['', 'Lehké: g¹ až d²', 'Střední: s osminkami', 'Těžké: až do a²'][n]}</small></button>`).join('')}
       </div>`,
+    };
+  },
+
+  sight({ level }) {
+    let cleanup;
+    return {
+      html: topbar('👓 Čtení z listu', 'games') + '<div id="g"></div>',
+      mount(r) {
+        cleanup = SongPlayer(r.querySelector('#g'), sightSong(level), { onDone: (s, t) => {
+          const res = s > 0 ? award('bonus', null, s) : null;
+          showResult({ title: s >= 3 ? 'Paráda!' : 'Hotovo!', stars: s, text: t, res,
+            buttons: [{ label: 'Nová melodie 🎲', fn: () => go('sight', { level }) }, { label: 'Hry 🎮', fn: () => go('games') }] });
+        } });
+      },
+      unmount() { if (cleanup) cleanup(); },
+    };
+  },
+
+  'game-long'() {
+    let cleanup;
+    return {
+      html: topbar('🌬️ Dlouhý tón', 'games') + '<div id="g"></div>',
+      mount(r) {
+        cleanup = LongTone(r.querySelector('#g'), { notes: shuffle(learnedNotes()).slice(0, 3), secs: 5, onDone: (s, t) => {
+          const res = award('bonus', null, s);
+          showResult({ title: pick(PRAISE), stars: s, text: t, res,
+            buttons: [{ label: 'Znovu 🔁', fn: () => go('game-long') }, { label: 'Hry 🎮', fn: () => go('games') }] });
+        } });
+      },
+      unmount() { if (cleanup) cleanup(); },
     };
   },
 

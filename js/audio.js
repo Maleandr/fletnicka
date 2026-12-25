@@ -279,7 +279,7 @@ const Mic = {
         // neuronová síť běží vedle (asynchronně, max. ~25× za s) a opravuje oktávu
         if (now - Crepe.lastRun > 40) Crepe.run(this.buf, ctx.sampleRate, now);
         const nn = Crepe.fresh(now);
-        if (nn) {
+        if (nn && p.freq < 1900) { // síť zná tóny jen do ~1975 Hz (h²) – c³ a d³ nechá na YIN
           const d = 12 * Math.log2(nn.freq / p.freq);
           if (Math.abs(d - 12) < 1) p.freq *= 2;
           else if (Math.abs(d + 12) < 1) p.freq /= 2;

@@ -23,7 +23,7 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
    - *Nový tón* (new note): shows the note on the staff, a big fingering picture and a sound demo, then "play it 5×" with the microphone
    - *Písnička* (song): play-along with the microphone
    - *Kvíz* (quiz): a note-reading quiz
-2. **Písničky (songs)**: 62 public-domain melodies and exercises (carols, folk songs, others, scales), including:
+2. **Písničky (songs)**: 81 public-domain melodies and exercises (carols, folk songs, classics, duets, scales), including:
    - 🎄 Czech carols: Narodil se Kristus Pán, Nesem vám noviny, Hajej, nynej, Ježíšku
    - 🌾 Czech folk songs: Skákal pes, Když jsem já šel tou Putimskou branou
    - other songs: Óda na radost, Rolničky, Bratře Kubo and more
@@ -32,7 +32,7 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
    - 🔊 *Poslechnout*: the app plays the song and highlights each note
    - 🐢 *Čeká na tebe* (wait mode): moves on only after the correct note is heard
    - 🎵 *V tempu* (in tempo): metronome count-in, then scored on hits
-3. **Hmatník (fingering chart)**: every note from c¹ to a², with a sound demo, tips for fork fingerings and the half thumb, and a "check me" mic test.
+3. **Hmatník (fingering chart)**: every note from c¹ to d³ (except cis³; Dolmetsch baroque chart), with a sound demo, tips for fork fingerings and the half thumb, and a "check me" mic test.
 4. **Hry (games)**: *Zahraj tón* (play the note, mic), *Poznej notu* (read the staff), *Poznej hmat* (fingering → note), *Co slyšíš?* (ear training).
 5. **Ladička (tuner)**: shows the note name and a needle in cents.
 6. **Metronom**: 40–160 BPM, 2/3/4 beats per bar, with a visible beat.
@@ -46,6 +46,8 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
 - **Octave tolerance** is on by default, so a child who overblows still gets credit. A parent can turn it off for stricter checking. With it off, the app shows the tip "Foukej jemněji" (blow more gently).
 - Notes from fis² up are strict about the octave even with tolerance on, otherwise g¹ would pass as g².
 - The path ends with an advanced part: rests, scales, legato/staccato, b¹, gis¹, fis², g², a². The "Těžší" switch in a song hides colours, note names and fingerings.
+- The master part adds long tones (steadiness = standard deviation in cents), staccato/legato (measured from loudness), random sight-reading melodies, and duets where the app plays the second voice (headphones needed in tempo mode).
+- CREPE only covers up to about h² (1975 Hz sounding), so c³ and d³ rely on YIN alone.
 - The microphone ignores itself while the app plays a demo, so the demo never counts as her playing.
 - Every mic exercise has a "Zahrála jsem to" (I played it) button for when the microphone is unavailable.
 
