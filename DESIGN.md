@@ -23,7 +23,7 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
    - *Nový tón* (new note): shows the note on the staff, a big fingering picture and a sound demo, then "play it 5×" with the microphone
    - *Písnička* (song): play-along with the microphone
    - *Kvíz* (quiz): a note-reading quiz
-2. **Písničky (songs)**: 13 public-domain melodies in three groups:
+2. **Písničky (songs)**: 62 public-domain melodies and exercises (carols, folk songs, others, scales), including:
    - 🎄 Czech carols: Narodil se Kristus Pán, Nesem vám noviny, Hajej, nynej, Ježíšku
    - 🌾 Czech folk songs: Skákal pes, Když jsem já šel tou Putimskou branou
    - other songs: Óda na radost, Rolničky, Bratře Kubo and more
@@ -44,6 +44,8 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
 - Note names are Czech (c d e f g a **h**, b = B♭), with octave marks (c¹, c²).
 - A soprano recorder sounds an octave above the written note. Pitch detection subtracts 12 semitones.
 - **Octave tolerance** is on by default, so a child who overblows still gets credit. A parent can turn it off for stricter checking. With it off, the app shows the tip "Foukej jemněji" (blow more gently).
+- Notes from fis² up are strict about the octave even with tolerance on, otherwise g¹ would pass as g².
+- The path ends with an advanced part: rests, scales, legato/staccato, b¹, gis¹, fis², g², a². The "Těžší" switch in a song hides colours, note names and fingerings.
 - The microphone ignores itself while the app plays a demo, so the demo never counts as her playing.
 - Every mic exercise has a "Zahrála jsem to" (I played it) button for when the microphone is unavailable.
 

@@ -8,6 +8,7 @@ const NOTES = {
   f1:  { name: 'f¹',   letter: 'F',   midi: 65, step: 3,  color: '#22c55e', f: [1, 1,1,1, 1,0,1,1], tip: 'Vidličkový hmat: 5. dírku nech otevřenou, ale 6. a 7. zakryj.' },
   fis1:{ name: 'fis¹', letter: 'Fis', midi: 66, step: 3,  color: '#16a34a', f: [1, 1,1,1, 0,1,1,0], acc: '♯', tip: 'Fis: 4. dírka otevřená, 5. a 6. zakrytá, 7. otevřená.' },
   g1:  { name: 'g¹',   letter: 'G',   midi: 67, step: 4,  color: '#14b8a6', f: [1, 1,1,1, 0,0,0,0], tip: 'Levá ruka zakrývá všechno, pravá ruka odpočívá.' },
+  gis1:{ name: 'gis¹', letter: 'Gis', midi: 68, step: 4,  color: '#0d9488', f: [1, 1,1,0, 1,1,0.5,0], acc: '♯', tip: 'Vidličkový hmat: 3. dírka otevřená, 4. a 5. zakrytá, 6. jen napůl (stačí jedna z malých dírek).' },
   a1:  { name: 'a¹',   letter: 'A',   midi: 69, step: 5,  color: '#3b82f6', f: [1, 1,1,0, 0,0,0,0], tip: 'Palec a dva prsty levé ruky.' },
   b1:  { name: 'b¹',   letter: 'B',   midi: 70, step: 6,  color: '#6366f1', f: [1, 1,0,1, 1,0,0,0], acc: '♭', tip: 'Vidličkový hmat: palec, 1., 3. a 4. dírka.' },
   h1:  { name: 'h¹',   letter: 'H',   midi: 71, step: 6,  color: '#8b5cf6', f: [1, 1,0,0, 0,0,0,0], tip: 'Palec a ukazováček levé ruky. To je první tón, který se naučíš!' },
@@ -16,14 +17,15 @@ const NOTES = {
   d2:  { name: 'd²',   letter: 'D',   midi: 74, step: 8,  color: '#f97316', f: [0, 0,1,0, 0,0,0,0], tip: 'Palec pusť! Zakrytá je jen 2. dírka.' },
   e2:  { name: 'e²',   letter: 'E',   midi: 76, step: 9,  color: '#eab308', f: [0.5, 1,1,1, 1,1,0,0], tip: 'Půlpalec: palcem zakryj dírku jen napůl (pootoč ho, nehet do dírky). Foukej trochu silněji.' },
   f2:  { name: 'f²',   letter: 'F',   midi: 77, step: 10, color: '#22c55e', f: [0.5, 1,1,1, 1,0,1,0], tip: 'Půlpalec a vidličkový hmat.' },
+  fis2:{ name: 'fis²', letter: 'Fis', midi: 78, step: 10, color: '#16a34a', f: [0.5, 1,1,1, 0,1,0,0], acc: '♯', tip: 'Půlpalec, celá levá ruka a z pravé jen 5. dírka.' },
   g2:  { name: 'g²',   letter: 'G',   midi: 79, step: 11, color: '#14b8a6', f: [0.5, 1,1,1, 0,0,0,0], tip: 'Jako g¹, ale s půlpalcem a silnějším dechem.' },
   a2:  { name: 'a²',   letter: 'A',   midi: 81, step: 12, color: '#3b82f6', f: [0.5, 1,1,0, 0,0,0,0], tip: 'Jako a¹, ale s půlpalcem a silnějším dechem.' },
 };
-const NOTE_ORDER = ['c1','d1','e1','f1','fis1','g1','a1','b1','h1','c2','cis2','d2','e2','f2','g2','a2'];
+const NOTE_ORDER = ['c1','d1','e1','f1','fis1','g1','gis1','a1','b1','h1','c2','cis2','d2','e2','f2','fis2','g2','a2'];
 const MIDI_TO_KEY = {}; for (const k of NOTE_ORDER) MIDI_TO_KEY[NOTES[k].midi] = k;
 const PC_NAMES = ['c','cis','d','dis','e','f','fis','g','gis','a','b','h'];
 
-// Písničky: tóny ve tvaru "klíč:doby", "|" = taktová čára. Všechno lidové / volné dílo.
+// Písničky: tóny ve tvaru "klíč:doby", "r:doby" = pomlka, "|" = taktová čára. Všechno lidové / volné dílo.
 const SONGS = [
   { id: 'buchticky', title: 'Horké buchtičky', emoji: '🥐', bpm: 80, beats: 4, level: 1,
     notes: 'h1 a1 g1:2 | h1 a1 g1:2 | g1:0.5 g1:0.5 g1:0.5 g1:0.5 a1:0.5 a1:0.5 a1:0.5 a1:0.5 | h1 a1 g1:2' },
@@ -108,6 +110,54 @@ const SONGS = [
     notes: 'h1:0.5 h1:0.5 g1:0.5 h1:0.5 | h1:0.5 a1:0.5 a1:0.5 a1:0.5 | a1:0.5 h1:0.5 c2:0.5 d2:0.5 | e2:0.5 d2:0.5 d2 | h1:0.5 h1:0.5 g1:0.5 h1:0.5 | h1:0.5 a1:0.5 a1:0.5 a1:0.5 | a1:0.5 c2:0.5 fis1:0.5 a1:0.5 | a1:0.5 g1:0.5 g1' },
   { id: 'ukolebavka', title: 'Ukolébavka (J. Brahms)', emoji: '🌜', bpm: 76, beats: 3, level: 4,
     notes: 'fis1:0.5 fis1:0.5 | a1:2 fis1:0.5 fis1:0.5 | a1:2 fis1:0.5 a1:0.5 | d2 cis2:1.5 h1:0.5 | h1 a1 e1:0.5 fis1:0.5 | g1 e1 e1:0.5 fis1:0.5 | g1:2 e1:0.5 g1:0.5 | cis2:0.5 h1:0.5 a1 cis2 | d2:2 d1:0.5 d1:0.5 | d2:2 h1:0.5 g1:0.5 | a1:2 fis1:0.5 d1:0.5 | g1 a1 h1 | a1:2 d1:0.5 d1:0.5 | d2:2 h1:0.5 g1:0.5 | a1:2 fis1:0.5 d1:0.5 | g1 fis1 e1 | d1:3' },
+  // Pokročilejší písničky ze zpěvníku (vše lidové)
+  { id: 'horela', cat: 'folk', title: 'Hořela lípa, hořela', emoji: '🔥', bpm: 88, beats: 3, level: 3,
+    notes: 'c2 c2:0.5 b1:0.5 a1:0.5 b1:0.5 | c2:0.5 b1:0.5 a1 r | b1 b1:0.5 a1:0.5 g1:0.5 a1:0.5 | b1:0.5 a1:0.5 g1 r | g1 g1:0.5 f1:0.5 e1:0.5 f1:0.5 | g1:0.5 a1:0.5 b1 r | b1:0.5 d2:0.5 c2:0.5 b1:0.5 a1:0.5 g1:0.5 | a1:0.5 g1:0.5 f1 r' },
+  { id: 'louka', cat: 'folk', title: 'Na tý louce zelený', emoji: '🦌', bpm: 120, beats: 3, level: 3,
+    notes: 'a1:2 g1 | a1:2 c2 | c2:2 b1 | g1:3 | b1:2 a1 | b1:2 d2 | d2:2 c2 | a1:3 | f2:2 e2 | f2 e2 d2 | c2:2 f2 | a1:2 c2 | b1:2 a1 | b1:2 g1 | a1 b1 c2 | c2 d2 e2 | f2:2 e2 | f2 e2 d2 | c2:2 f2 | a1:2 c2 | b1:2 a1 | b1:2 g1 | a1 b1 c2 | a1:2 r' },
+  { id: 'nestujte', cat: 'folk', title: 'Nestůjte, mládenci, pod okny', emoji: '🪟', bpm: 110, beats: 3, level: 3,
+    notes: 'f2 f2 c2 | a1 a1 f1 | d2:2 b1 | g1:2 r | d2 d2 c2 | b1 b1 g1 | c2:2 r | r:3 | f2 f2 c2 | a1 a1 f1 | d2:2 b1 | g1:2 r | d2 d2 c2 | b1 b1 e1 | f1:2 r' },
+  { id: 'andulko', cat: 'folk', title: 'Andulko šafářova', emoji: '🐤', bpm: 120, beats: 3, level: 3,
+    notes: 'e1 e1 e1 | f1 e1 f1 | g1:2 e2 | c2:2 g1 | a1 g1 f1 | e1:2 r | e1 e1 e1 | f1 e1 f1 | g1:2 e2 | c2:2 g1 | a1 g1 f1 | e1:2 r | c2:2 h1 | f1:3 | a1:2 g1 | e1:3 | c2:2 h1 | f1:3 | a1:2 g1 | e1:3 | e1 e1 e1 | f1 e1 f1 | g1:2 e2 | c2:2 g1 | a1 g1 f1 | e1:3' },
+  { id: 'most', cat: 'folk', title: 'Na tom pražským mostě', emoji: '🌉', bpm: 84, beats: 2, level: 3,
+    notes: 'g1:0.5 g1:0.5 g1:0.5 g1:0.5 | c2 g1 | e1:0.5 e1:0.5 e1:0.5 e1:0.5 | g1 e1 | f1:0.5 a1:0.5 a1:0.5 f1:0.5 | e1:0.5 g1:0.5 g1:0.5 e1:0.5 | d1:0.5 e1:0.5 f1:0.5 g1:0.5 | a1 g1 | f1:0.5 a1:0.5 a1:0.5 f1:0.5 | e1:0.5 g1:0.5 g1:0.5 e1:0.5 | d1:0.5 e1:0.5 f1:0.5 e1:0.5 | d1 c1' },
+  { id: 'hulan', cat: 'folk', title: 'Měla jsem já hulána', emoji: '💂', bpm: 70, beats: 2, level: 4,
+    notes: 'd1:0.5 d1:0.5 e1:0.5 e1:0.5 | fis1:0.5 fis1:0.5 e1 | a1:0.5 a1:0.5 g1:0.5 g1:0.5 | fis1 e1 | d1:0.5 d1:0.5 e1:0.5 e1:0.5 | fis1:0.5 fis1:0.5 e1 | a1:0.5 a1:0.5 g1:0.5 fis1:0.5 | e1 d1 | a1:0.5 h1:0.25 a1:0.25 g1:0.5 a1:0.25 g1:0.25 | fis1:0.5 fis1:0.5 e1 | d1:0.5 d1:0.5 e1:0.5 e1:0.5 | fis1 e1 | a1:0.5 h1:0.25 a1:0.25 g1:0.5 a1:0.25 g1:0.25 | fis1:0.5 fis1:0.5 e1 | d1:0.5 d1:0.5 e1:0.5 fis1:0.5 | e1 d1' },
+  { id: 'slouzil', cat: 'folk', title: 'Když jsem já sloužil', emoji: '🐓', bpm: 100, beats: 4, level: 4,
+    notes: 'd1 g1:0.5 g1:0.5 g1 h1 | a1:0.5 g1:0.5 fis1:0.5 g1:0.5 a1 r | a1 a1:0.5 a1:0.5 a1 c2 | h1:0.5 h1:0.5 a1:0.5 a1:0.5 g1 r | d1:0.5 g1:0.5 g1:0.5 g1:0.5 h1 g1:0.5 g1:0.5 | a1:0.5 g1:0.5 fis1:0.5 g1:0.5 a1 r | a1:0.5 a1:0.5 a1:0.5 a1:0.5 a1 c2 | h1:0.5 h1:0.5 a1:0.5 a1:0.5 g1 r | d1 g1:0.5 g1:0.5 g1 h1 | a1:0.5 g1:0.5 fis1:0.5 g1:0.5 a1 r | a1 a1:0.5 a1:0.5 a1 c2 | h1:0.5 h1:0.5 a1:0.5 a1:0.5 g1 r | d1:0.5 g1:0.5 g1:0.5 g1:0.5 h1:0.5 g1:0.5 g1:0.5 g1:0.5 | d1:0.5 g1:0.5 g1:0.5 g1:0.5 h1 g1:0.5 g1:0.5 | a1:0.5 g1:0.5 fis1:0.5 g1:0.5 a1 r | d1:0.5 a1:0.5 a1:0.5 a1:0.5 a1 c2 | h1:0.5 h1:0.5 a1:0.5 a1:0.5 g1 r' },
+  { id: 'nejsi', cat: 'folk', title: 'Nejsi, nejsi', emoji: '🙃', bpm: 104, beats: 3, level: 4,
+    notes: 'a1:0.5 g1:0.5 f1:2 | g1:0.5 f1:0.5 e1:2 | g1 h1 d2 | c2 e2:0.5 c2:0.5 g1 | a1:0.5 g1:0.5 f1:2 | g1:0.5 f1:0.5 e1:2 | g1 h1 d2 | c2:2 r | g1 h1 d2 | c2 e2:0.5 c2:0.5 g1 | g1 h1 d2 | c2 e2:0.5 c2:0.5 g1 | a1:0.5 g1:0.5 f1:2 | g1:0.5 f1:0.5 e1:2 | g1 h1 d2 | c2:2 r' },
+  { id: 'zpivala', cat: 'folk', title: 'Zpívala bych, zpívala', emoji: '🎤', bpm: 76, beats: 2, level: 4,
+    notes: 'h1:0.5 d2:0.5 cis2:0.5 d2:0.5 | e2:0.5 a1:0.5 c2 | c2:0.5 c2:0.5 h1:0.5 a1:0.5 | d2 h1 | h1:0.5 h1:0.5 a1:0.5 g1:0.5 | g1:0.5 fis1:0.5 a1 | c2:0.5 c2:0.5 h1:0.5 a1:0.5 | a1 g1' },
+  { id: 'muzikanti', cat: 'folk', title: 'Muzikanti, co děláte?', emoji: '🎺', bpm: 80, beats: 2, level: 4,
+    notes: 'e1:0.5 a1:0.5 a1:0.5 a1:0.5 | gis1:0.5 a1:0.5 h1 | g1:2 | g1:0.5 c2:0.5 c2:0.5 c2:0.5 | h1:0.5 c2:0.5 d2:0.5 c2:0.5 | e2 e2:0.5 d2:0.5 | c2 a1 | gis1:0.5 a1:0.5 h1:0.5 c2:0.5 | e2 e2:0.5 d2:0.5 | c2 a1 | gis1:0.5 a1:0.5 h1 | a1:2' },
+  { id: 'dudy', cat: 'folk', title: 'Hrály dudy', emoji: '🎶', bpm: 84, beats: 2, level: 4,
+    notes: 'c2:0.5 e2:0.5 g1:0.5 e2:0.5 | c2:0.5 e2:0.5 g1:0.5 e2:0.5 | g2 e2:0.5 c2:0.5 | h1:0.5 d2:0.5 g1 | c2:0.5 e2:0.5 g1:0.5 e2:0.5 | c2:0.5 e2:0.5 g1:0.5 e2:0.5 | g2 e2:0.5 c2:0.5 | h1:0.5 d2:0.5 c2 | g2:0.5 g2:0.5 e2:0.5 c2:0.5 | h1:0.5 d2:0.5 g1 | g2:0.5 g2:0.5 e2:0.5 c2:0.5 | h1:0.5 d2:0.5 g1 | c2:0.5 e2:0.5 g1:0.5 e2:0.5 | c2:0.5 e2:0.5 g1:0.5 e2:0.5 | g2:0.5 g2:0.5 e2:0.5 c2:0.5 | h1:0.5 d2:0.5 c2' },
+  { id: 'hajove', cat: 'folk', title: 'Zelený hájové', emoji: '🌳', bpm: 72, beats: 2, level: 5,
+    notes: 'g1:0.5 h1:0.5 d2:0.5 d2:0.5 | d2 e2:0.5 c2:0.5 | c2:0.5 h1:0.5 h1:0.5 h1:0.5 | h1 d2:0.5 h1:0.5 | h1:0.75 a1:0.25 a1:0.5 a1:0.5 | a1:0.5 e2:0.5 d2:0.5 c2:0.5 | d2:0.5 h1:0.5 h1:0.5 h1:0.5 | h1 r | g1:0.5 h1:0.5 d2:0.5 d2:0.5 | d2 e2:0.5 c2:0.5 | c2:0.5 h1:0.5 h1:0.5 h1:0.5 | h1 d2:0.5 h1:0.5 | h1:0.75 a1:0.25 a1:0.5 a1:0.5 | a1:0.5 e2:0.5 d2:0.5 c2:0.5 | d2:0.5 h1:0.5 h1:0.5 h1:0.5 | h1 r | g1:0.5 h1:0.5 h1 | h1:0.5 a1:0.5 a1 | a1:0.5 c2:0.5 c2 | c2:0.5 h1:0.5 h1 | h1:0.5 a1:0.5 h1:0.5 c2:0.5 | d2:0.5 g2:0.5 e2:0.5 c2:0.5 | h1 a1 | g1 r | g1:0.5 h1:0.5 h1 | h1:0.5 a1:0.5 a1 | a1:0.5 c2:0.5 c2 | c2:0.5 h1:0.5 h1 | h1:0.5 a1:0.5 h1:0.5 c2:0.5 | d2:0.5 g2:0.5 e2:0.5 c2:0.5 | h1 a1 | g1 r' },
+  { id: 'dvur', cat: 'folk', title: 'Na tom našem dvoře', emoji: '🐔', bpm: 112, beats: 3, level: 5,
+    notes: 'c2 e2 f2 | g2:1.5 a2:0.5 g2 | g2 f2 f2 | e2:1.5 g2:0.5 e2 | e2 d2 d2 | c2:2 r | c2 e2 f2 | g2:1.5 a2:0.5 g2 | g2 f2 f2 | e2:1.5 g2:0.5 e2 | e2 d2 d2 | c2:2 r | e2 g2 e2 | d2 f2 d2 | e2 c2 e2 | d2:2 r | c2 e2 f2 | g2:1.5 a2:0.5 g2 | g2 f2 f2 | e2:1.5 g2:0.5 e2 | e2 d2 d2 | c2:2 r' },
+  { id: 'nevinatko', cat: 'carol', title: 'Jak jsi krásné, neviňátko', emoji: '👶', bpm: 96, beats: 4, level: 3,
+    notes: 'fis1 fis1 a1 a1 | g1 g1:0.5 h1:0.5 a1 a1 | fis1 fis1 a1 a1 | e1 e1:0.5 g1:0.5 fis1 fis1 | d2:2 a1 fis1 | g1 g1:0.5 h1:0.5 a1:2 | d2:2 a1 fis1 | g1 e1:0.5 fis1:0.5 d1:2' },
+  { id: 'rychle', cat: 'carol', title: 'Rychle, bratři', emoji: '🏃', bpm: 96, beats: 2, level: 4,
+    notes: 'c2 e2 | d2 f2 | e2:0.5 e2:0.5 d2:0.5 d2:0.5 | c2 r | c2 e2 | d2 f2 | e2:0.5 e2:0.5 d2:0.5 d2:0.5 | c2 r | e2:0.5 e2:0.5 d2:0.5 e2:0.5 | f2:0.5 e2:0.5 d2 | e2:0.5 e2:0.5 d2:0.5 e2:0.5 | f2:0.5 e2:0.5 d2 | c2 e2 | d2 f2 | e2:0.5 e2:0.5 d2:0.5 d2:0.5 | c2 r | e2:0.5 e2:0.5 d2:0.5 e2:0.5 | f2:0.5 e2:0.5 d2 | e2:0.5 e2:0.5 d2:0.5 e2:0.5 | f2:0.5 e2:0.5 d2 | c2 e2 | d2 f2 | e2:0.5 e2:0.5 d2:0.5 d2:0.5 | c2 r' },
+  { id: 'hody', cat: 'carol', title: 'Veselé vánoční hody', emoji: '🎁', bpm: 80, beats: 2, level: 4,
+    notes: 'g1:0.5 h1:0.5 d2:0.5 d2:0.5 | d2 g2:0.5 e2:0.5 | d2 c2 | h1:2 | g1:0.5 h1:0.5 d2:0.5 d2:0.5 | d2 g2:0.5 e2:0.5 | d2 c2 | h1:2 | d2:0.5 d2:0.5 c2:0.5 h1:0.5 | a1:0.5 h1:0.5 c2:0.5 a1:0.5 | d2:0.5 d2:0.5 c2:0.5 h1:0.5 | a1:0.5 h1:0.5 c2:0.5 a1:0.5 | h1 a1 | g1:2 | d2:0.5 d2:0.5 c2:0.5 h1:0.5 | a1:0.5 h1:0.5 c2:0.5 a1:0.5 | d2:0.5 d2:0.5 c2:0.5 h1:0.5 | a1:0.5 h1:0.5 c2:0.5 a1:0.5 | h1 a1 | g1:2' },
+  { id: 'chvojka', cat: 'carol', title: 'Z jedné strany chvojka', emoji: '🌲', bpm: 72, beats: 2, level: 5,
+    notes: 'g1:0.5 a1:0.5 h1:0.5 c2:0.5 | d2 d2 | e2:0.5 fis2:0.5 g2:0.5 e2:0.5 | d2 d2 | e2:0.5 c2:0.5 c2:0.5 e2:0.5 | d2:0.5 h1:0.5 h1:0.5 d2:0.5 | c2:0.5 a1:0.5 fis1:0.5 d1:0.5 | g1:0.5 h1:0.5 d2 | e2:0.5 c2:0.5 c2:0.5 e2:0.5 | d2:0.5 h1:0.5 h1:0.5 d2:0.5 | c2:0.5 a1:0.5 fis1:0.5 d1:0.5 | g1:0.5 h1:0.5 g1' },
+  // Stupnice a cvičení
+  { id: 'st-c', cat: 'scale', title: 'Stupnice C dur', emoji: '🪜', bpm: 72, beats: 4, level: 2,
+    notes: 'c1 d1 e1 f1 | g1 a1 h1 c2 | c2 h1 a1 g1 | f1 e1 d1 c1 | c1 e1 g1 c2 | c2 g1 e1 c1' },
+  { id: 'st-d', cat: 'scale', title: 'Stupnice D dur', emoji: '🪜', bpm: 72, beats: 4, level: 3,
+    notes: 'd1 e1 fis1 g1 | a1 h1 cis2 d2 | d2 cis2 h1 a1 | g1 fis1 e1 d1 | d1 fis1 a1 d2 | d2 a1 fis1 d1' },
+  { id: 'st-f', cat: 'scale', title: 'Stupnice F dur', emoji: '🪜', bpm: 72, beats: 4, level: 3,
+    notes: 'f1 g1 a1 b1 | c2 d2 e2 f2 | f2 e2 d2 c2 | b1 a1 g1 f1 | f1 a1 c2 f2 | f2 c2 a1 f1' },
+  { id: 'st-am', cat: 'scale', title: 'Stupnice a moll', emoji: '🪜', bpm: 72, beats: 4, level: 3,
+    notes: 'e1 fis1 gis1 a1 | h1 c2 d2 e2 | e2 d2 c2 h1 | a1 gis1 fis1 e1 | a1 h1 c2 d2 | e2 c2 a1:2' },
+  { id: 'st-g', cat: 'scale', title: 'Stupnice G dur', emoji: '🪜', bpm: 72, beats: 4, level: 4,
+    notes: 'g1 a1 h1 c2 | d2 e2 fis2 g2 | g2 fis2 e2 d2 | c2 h1 a1 g1 | g1 h1 d2 g2 | g2 d2 h1 g1' },
+  { id: 'cv-prsty', cat: 'scale', title: 'Rychlé prsty', emoji: '⚡', bpm: 66, beats: 4, level: 5,
+    notes: 'g1:0.5 a1:0.5 h1:0.5 a1:0.5 h1:0.5 c2:0.5 h1:0.5 c2:0.5 | d2:0.5 c2:0.5 h1:0.5 a1:0.5 h1:0.5 a1:0.5 g1:1 | g1:0.5 fis1:0.5 e1:0.5 fis1:0.5 g1:0.5 a1:0.5 h1:0.5 g1:0.5 | a1:0.5 g1:0.5 fis1:0.5 e1:0.5 d1:2 | d1:0.5 g1:0.5 h1:0.5 g1:0.5 a1:0.5 d2:0.5 c2:0.5 a1:0.5 | h1:0.5 d2:0.5 g2:0.5 d2:0.5 e2:0.5 c2:0.5 a1:0.5 fis1:0.5 | g1:0.5 h1:0.5 d2:0.5 h1:0.5 g1:2' },
 ];
 
 function parseSong(str) {
@@ -115,10 +165,17 @@ function parseSong(str) {
   for (const tok of str.trim().split(/\s+/)) {
     if (tok === '|') { items.push({ bar: true }); continue; }
     const [key, d] = tok.split(':');
+    if (key === 'r') { items.push({ rest: true, dur: d ? parseFloat(d) : 1 }); continue; }
     if (!NOTES[key]) { console.warn('Neznámý tón', key); continue; }
     items.push({ key, dur: d ? parseFloat(d) : 1 });
   }
   return items;
+}
+// jen tóny (bez pomlk a taktových čar); start = na které době od začátku tón začíná
+function songNotes(items) {
+  let t = 0; const out = [];
+  for (const x of items) { if (x.bar) continue; if (!x.rest) out.push({ ...x, start: t }); t += x.dur; }
+  return out;
 }
 
 // Lekce: cesta
@@ -190,6 +247,46 @@ const LESSONS = [
   { id: 'l-s-muzikant', type: 'song', song: 'muzikant', title: 'Já jsem muzikant', emoji: '🎻' },
   { id: 'l-s-vdolky', type: 'song', song: 'vdolky', title: 'Pekla vdolky', emoji: '🧇' },
   { id: 'l-s-ukolebavka', type: 'song', song: 'ukolebavka', title: 'Ukolébavka (J. Brahms)', emoji: '🌜' },
+  // Pokročilá část
+  { id: 'l-pomlky', type: 'info', title: 'Pomlky a stupnice', emoji: '🤫', pages: [
+    { e: '🚀', t: 'Teď to začne být těžší!', p: 'Umíš všechny základní tóny. Čekají tě nové tóny, stupnice a rychlejší písničky.' },
+    { e: '🤫', t: 'Pomlka = ticho', p: 'Pomlka je značka pro ticho. Počítej dál v duchu, nehraj a klidně se nadechni.' },
+    { e: '🪜', t: 'Stupnice', p: 'Stupnice jsou schody z tónů: nahoru a zase dolů. Hraj je pomalu a každý tón nasaď jazykem – „dů“.' },
+  ]},
+  { id: 'l-s-st-c', type: 'song', song: 'st-c', title: 'Stupnice C dur', emoji: '🪜' },
+  { id: 'l-s-nevinatko', type: 'song', song: 'nevinatko', title: 'Jak jsi krásné, neviňátko', emoji: '👶' },
+  { id: 'l-s-st-d', type: 'song', song: 'st-d', title: 'Stupnice D dur', emoji: '🪜' },
+  { id: 'l-s-hulan', type: 'song', song: 'hulan', title: 'Měla jsem já hulána', emoji: '💂' },
+  { id: 'l-s-andulko', type: 'song', song: 'andulko', title: 'Andulko šafářova', emoji: '🐤' },
+  { id: 'l-s-most', type: 'song', song: 'most', title: 'Na tom pražským mostě', emoji: '🌉' },
+  { id: 'l-b1', type: 'note', note: 'b1', title: 'Tón B¹', emoji: '♭' },
+  { id: 'l-s-st-f', type: 'song', song: 'st-f', title: 'Stupnice F dur', emoji: '🪜' },
+  { id: 'l-s-horela', type: 'song', song: 'horela', title: 'Hořela lípa, hořela', emoji: '🔥' },
+  { id: 'l-s-louka', type: 'song', song: 'louka', title: 'Na tý louce zelený', emoji: '🦌' },
+  { id: 'l-s-nestujte', type: 'song', song: 'nestujte', title: 'Nestůjte, mládenci, pod okny', emoji: '🪟' },
+  { id: 'l-legato', type: 'info', title: 'Legato a staccato', emoji: '🎭', pages: [
+    { e: '🌊', t: 'Legato', p: 'Legato znamená vázaně: jazykem nasaď jen první tón a další hraj jedním dechem, jen měň prsty.' },
+    { e: '🐇', t: 'Staccato', p: 'Staccato znamená krátce: tóny jsou jako skákající míček – „dyt, dyt, dyt“.' },
+    { e: '🎭', t: 'Zkus oboje', p: 'Zahraj další písničku nejdřív vázaně a pak krátce. Která verze se ti líbí víc?' },
+  ]},
+  { id: 'l-s-nejsi', type: 'song', song: 'nejsi', title: 'Nejsi, nejsi', emoji: '🙃' },
+  { id: 'l-s-zpivala', type: 'song', song: 'zpivala', title: 'Zpívala bych, zpívala', emoji: '🎤' },
+  { id: 'l-s-slouzil', type: 'song', song: 'slouzil', title: 'Když jsem já sloužil', emoji: '🐓' },
+  { id: 'l-gis1', type: 'note', note: 'gis1', title: 'Tón Gis¹', emoji: '♯' },
+  { id: 'l-s-st-am', type: 'song', song: 'st-am', title: 'Stupnice a moll', emoji: '🪜' },
+  { id: 'l-s-muzikanti', type: 'song', song: 'muzikanti', title: 'Muzikanti, co děláte?', emoji: '🎺' },
+  { id: 'l-q3', type: 'quiz', quiz: 'staff', notes: ['fis1','gis1','b1','h1','cis2','d2','e2','f2'], title: 'Kvíz: křížky a béčko', emoji: '🧠' },
+  { id: 'l-s-rychle', type: 'song', song: 'rychle', title: 'Rychle, bratři', emoji: '🏃' },
+  { id: 'l-g2', type: 'note', note: 'g2', title: 'Tón G²', emoji: '🟦' },
+  { id: 'l-s-dudy', type: 'song', song: 'dudy', title: 'Hrály dudy', emoji: '🎶' },
+  { id: 'l-s-hajove', type: 'song', song: 'hajove', title: 'Zelený hájové', emoji: '🌳' },
+  { id: 'l-s-hody', type: 'song', song: 'hody', title: 'Veselé vánoční hody', emoji: '🎁' },
+  { id: 'l-fis2', type: 'note', note: 'fis2', title: 'Tón Fis²', emoji: '♯' },
+  { id: 'l-s-st-g', type: 'song', song: 'st-g', title: 'Stupnice G dur', emoji: '🪜' },
+  { id: 'l-s-chvojka', type: 'song', song: 'chvojka', title: 'Z jedné strany chvojka', emoji: '🌲' },
+  { id: 'l-s-cv-prsty', type: 'song', song: 'cv-prsty', title: 'Rychlé prsty', emoji: '⚡' },
+  { id: 'l-a2', type: 'note', note: 'a2', title: 'Tón A²', emoji: '🔷' },
+  { id: 'l-s-dvur', type: 'song', song: 'dvur', title: 'Na tom našem dvoře', emoji: '🐔' },
 ];
 
 const STICKERS = [

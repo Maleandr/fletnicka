@@ -100,6 +100,8 @@ function staffSVG(items, o = {}) {
   let ni = 0;
   for (const it of items) {
     if (it.bar) { placed.push({ bar: true, x: x - 12 }); x += 6; continue; }
+    if (it.key && NOTES[it.key].acc && placed.length && placed[placed.length - 1].bar) x += 10; // místo pro křížek/béčko za taktovou čarou
+    if (it.rest) { placed.push({ ...it, x }); x += 26 + Math.min(it.dur, 4) * 8; continue; }
     placed.push({ ...it, x, ni: ni++ });
     x += o.single ? 0 : 30 + Math.min(it.dur, 4) * 11;
   }
@@ -110,6 +112,14 @@ function staffSVG(items, o = {}) {
   s += `<text x="4" y="${y0 + gap * 0.95}" class="clef" font-size="${gap * 6.2}">𝄞</text>`;
   for (const p of placed) {
     if (p.bar) { s += `<line x1="${p.x}" x2="${p.x}" y1="${top}" y2="${y0}" class="bar"/>`; continue; }
+    if (p.rest) {
+      const X = p.x, m = top + 2 * gap;
+      if (p.dur >= 3) s += `<rect x="${X - 8}" y="${top + gap}" width="16" height="${gap / 2}" class="rest-f"/>`;
+      else if (p.dur >= 2) s += `<rect x="${X - 8}" y="${m - gap / 2}" width="16" height="${gap / 2}" class="rest-f"/>`;
+      else if (p.dur >= 1) s += `<path d="M${X - 4} ${m - 17} L${X + 4} ${m - 7} Q${X - 4} ${m - 1} ${X + 5} ${m + 9} Q${X - 7} ${m + 5} ${X} ${m + 17}" class="rest"/>`;
+      else s += `<circle cx="${X - 4}" cy="${m - 6}" r="3" class="rest-f"/><path d="M${X - 4} ${m - 5} Q${X + 2} ${m - 3} ${X + 5} ${m - 8} L${X - 1} ${m + 11}" class="rest"/>`;
+      continue;
+    }
     const n = NOTES[p.key], y = yOf(n.step), col = useColor ? n.color : '#1f2937';
     const filled = p.dur < 2, up = n.step < 6, rx = gap * 0.62, X = p.x;
     let g = `<g class="nt" id="${o.idPrefix || 'n'}${p.ni}" data-x="${X}">`;
@@ -245,11 +255,14 @@ window.addEventListener('beforeunload', save);
 const HOLD_MS = 350;      // jak dlouho držet tón v „Zahraj tón“
 const TUNE_TOL = 0.6;     // tolerance ladění v půltónech (flétny i děti bývají rozladěné)
 // p = odečet z mikrofonu, target = MIDI zapsaného tónu. Vrací 'yes' | 'octave' | 'no' | 'none'.
+const LOW_TIP = 'Skoro! Slyším ho o oktávu níž – půlpalec 👍 a trochu víc vzduchu 🌬️';
 function matchNote(p, target) {
   if (!p || p.freq < 0) return 'none';
   const d = (p.writtenF != null ? p.writtenF : p.written) - target;
   if (Math.abs(d) <= TUNE_TOL) return 'yes';
   const d12 = d - 12 * Math.round(d / 12);
+  // vysoké tóny s půlpalcem: tón o oktávu níž se neuzná, jinak by se je nenaučila
+  if (Math.abs(d12) <= TUNE_TOL && d < 0 && target >= 78) return 'low';
   if (Math.abs(d12) <= TUNE_TOL) return S.settings.octaveTolerant ? 'yes' : 'octave';
   return 'no';
 }
@@ -325,7 +338,7 @@ function NoteGame(el, { targets, onDone, showHint = true }) {
         if (hold >= HOLD_MS) success();
       } else {
         hold = Math.max(0, hold - dt * 0.5); wrongHold += dt;
-        $('heard').innerHTML = m === 'octave' ? 'Foukej jemněji 🌬️ – tón přeskočil o oktávu výš.'
+        $('heard').innerHTML = m === 'low' ? LOW_TIP : m === 'octave' ? 'Foukej jemněji 🌬️ – tón přeskočil o oktávu výš.'
           : `Slyším <b>${writtenName(p.written)}</b> – zkus <b style="color:${tgt.color}">${tgt.name}</b>`;
         if (wrongHold > 600 && !counted.has(p.written)) {
           counted.add(p.written); mistakes++;
@@ -380,9 +393,11 @@ function Quiz(el, { type, notes, rounds = 10, onDone }) {
 /* ---------------- Komponenta: Přehrávač písničky ---------------- */
 function SongPlayer(el, song, { onDone }) {
   const items = parseSong(song.notes);
-  const notes = items.filter(x => !x.bar);
+  const notes = songNotes(items);
   let bpm = song.bpm, mode = null, idx = -1, timers = [], bus = null, mistakes = 0, manual = false;
   let lastMatch = 0, hold = 0, lastT = 0, needRelease = false, peak = 0, wrongHold = 0, wrongCounted = false, tempoState = null;
+  let hard = false;
+  const staff = () => staffSVG(items, { names: S.settings.showNames && !hard, color: S.settings.colorNotes && !hard, idPrefix: 'sn', scale: 1.35 });
   el.innerHTML = `
     <div class="card song-head">
       <div class="row center wrap">
@@ -391,10 +406,11 @@ function SongPlayer(el, song, { onDone }) {
         <button class="btn" data-s="tempo">🎵 Hrát v tempu</button>
         <button class="btn danger hidden" data-s="stop">⏹ Stop</button>
       </div>
-      <label class="tempo">Tempo <input type="range" min="40" max="140" step="5" value="${bpm}" id="bpm"> <b id="bpmv">${bpm}</b></label>
+      <label class="tempo">Tempo <input type="range" min="40" max="160" step="2" value="${bpm}" id="bpm"> <b id="bpmv">${bpm}</b></label>
+      <label class="tempo"><input type="checkbox" id="hard"> 🙈 Těžší: bez barev, názvů a hmatů</label>
     </div>
     <div class="play-area">
-      <div class="card staff-scroll" id="scroll">${staffSVG(items, { names: S.settings.showNames, color: S.settings.colorNotes, idPrefix: 'sn', scale: 1.35 })}</div>
+      <div class="card staff-scroll" id="scroll">${staff()}</div>
       <div class="card fing-side"><div id="cur-name" class="note-mid">👀</div><div id="cur-fing"></div></div>
     </div>
     <div class="heard" id="heard">Nejdřív si písničku poslechni 👂, pak ji zahraj!</div>
@@ -430,8 +446,9 @@ function SongPlayer(el, song, { onDone }) {
   function demo() {
     stopAll(); clearMarks(); mode = 'demo'; setButtons();
     const ctx = Sound.ensure(); bus = Sound.bus();
-    const spb = 60 / bpm; let t = ctx.currentTime + 0.3;
+    const spb = 60 / bpm, t0 = ctx.currentTime + 0.3; let t = t0;
     notes.forEach((n, i) => {
+      t = t0 + n.start * spb;
       Sound.note(n.key, n.dur * spb * 0.92, t, 0.25, bus);
       timers.push(setTimeout(() => setCur(i), (t - ctx.currentTime) * 1000));
       t += n.dur * spb;
@@ -465,7 +482,7 @@ function SongPlayer(el, song, { onDone }) {
       if (hold >= 110) advance();
     } else {
       hold = 0; wrongHold += dt;
-      heard(m === 'octave' ? 'Foukej jemněji 🌬️' : `Slyším <b>${writtenName(p.written)}</b> – teď má být <b style="color:${tgt.color}">${tgt.name}</b>`);
+      heard(m === 'low' ? LOW_TIP : m === 'octave' ? 'Foukej jemněji 🌬️' : `Slyším <b>${writtenName(p.written)}</b> – teď má být <b style="color:${tgt.color}">${tgt.name}</b>`);
       if (wrongHold > 500 && !wrongCounted) { wrongCounted = true; mistakes++; el.querySelector('#sn' + idx).classList.add('miss'); }
     }
   }
@@ -493,8 +510,7 @@ function SongPlayer(el, song, { onDone }) {
       timers.push(setTimeout(() => { $('count').textContent = beats - b; }, (lead + b * spb) * 1000));
     }
     timers.push(setTimeout(() => $('count').classList.add('hidden'), (lead + beats * spb) * 1000));
-    const starts = []; let acc = 0; for (const n of notes) { starts.push(acc); acc += n.dur; }
-    const total = acc;
+    const starts = notes.map(n => n.start), last = notes[notes.length - 1], total = last.start + last.dur;
     for (let b = 0; b < Math.ceil(total); b++) Sound.click(t0 + b * spb, b % beats === 0, bus);
     tempoState = { t0, spb, starts, total, okMs: notes.map(() => 0), cur: -1, hits: 0 };
     heard('🎵 Po odpočtu začni hrát!');
@@ -526,6 +542,12 @@ function SongPlayer(el, song, { onDone }) {
     stopAll(); setCur(-1);
     onDone(stars, text);
   }
+  el.querySelector('#hard').onchange = e => {
+    stopAll(); hard = e.target.checked;
+    $('scroll').innerHTML = staff(); setCur(-1);
+    el.querySelector('.fing-side').classList.toggle('hidden', hard);
+    heard(hard ? '🙈 Teď jen podle not. To dáš!' : 'Nápověda je zpátky. 👀');
+  };
   el.querySelector('#bpm').oninput = e => { bpm = +e.target.value; $('bpmv').textContent = bpm; };
   el.onclick = e => {
     const b = e.target.closest('[data-s]');
@@ -709,7 +731,7 @@ const SCREENS = {
           };
         } else if (l.type === 'song') {
           const song = SONGS.find(s => s.id === l.song);
-          host.innerHTML = `<div class="card song-intro"><h2>${song.emoji} ${esc(song.title)}</h2><p>Tóny v písničce: ${[...new Set(parseSong(song.notes).filter(x => !x.bar).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi).map(k => `<span class="pill" style="--c:${NOTES[k].color}">${NOTES[k].name}</span>`).join(' ')}</p></div><div id="sp"></div>`;
+          host.innerHTML = `<div class="card song-intro"><h2>${song.emoji} ${esc(song.title)}</h2><p>Tóny v písničce: ${[...new Set(songNotes(parseSong(song.notes)).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi).map(k => `<span class="pill" style="--c:${NOTES[k].color}">${NOTES[k].name}</span>`).join(' ')}</p></div><div id="sp"></div>`;
           cleanup = SongPlayer(host.querySelector('#sp'), song, { onDone: (s, t) => finish(s, t) });
         } else if (l.type === 'quiz') {
           cleanup = Quiz(host, { type: l.quiz, notes: l.notes, onDone: (s, sc) => finish(s, `Správně ${sc} z 10.`) });
@@ -721,8 +743,8 @@ const SCREENS = {
 
   songs() {
     return {
-      html: topbar('Písničky') + [['carol', '🎄 Vánoční koledy'], ['folk', '🌾 Lidové písničky'], [undefined, '🎶 Další písničky']].map(([cat, h]) => `<h2 class="sec">${h}</h2><div class="list">${SONGS.filter(s => s.cat === cat).map(s => {
-        const ks = [...new Set(parseSong(s.notes).filter(x => !x.bar).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi);
+      html: topbar('Písničky') + [['carol', '🎄 Vánoční koledy'], ['folk', '🌾 Lidové písničky'], [undefined, '🎶 Další písničky'], ['scale', '🪜 Stupnice a cvičení']].map(([cat, h]) => `<h2 class="sec">${h}</h2><div class="list">${SONGS.filter(s => s.cat === cat).map(s => {
+        const ks = [...new Set(songNotes(parseSong(s.notes)).map(x => x.key))].sort((a, b) => NOTES[a].midi - NOTES[b].midi);
         return `<button class="card song-row" data-go="song" data-p='${P({ id: s.id })}'>
           <span class="song-emoji">${s.emoji}</span>
           <span class="song-info"><b>${esc(s.title)}</b><span>${ks.map(k => `<span class="pill" style="--c:${NOTES[k].color}">${NOTES[k].name}</span>`).join(' ')}</span></span>
@@ -783,7 +805,7 @@ const SCREENS = {
               if (!h()) return;
               const m = matchNote(p, NOTES[sel].midi);
               if (m === 'none') { h().innerHTML = '🎤 Poslouchám…'; return; }
-              h().innerHTML = m === 'yes' ? `✅ <b class="ok">Správně! To je ${NOTES[sel].name}</b>` : m === 'octave' ? '🌬️ Foukej jemněji' : `Slyším <b>${writtenName(p.written)}</b> ❌`;
+              h().innerHTML = m === 'yes' ? `✅ <b class="ok">Správně! To je ${NOTES[sel].name}</b>` : m === 'low' ? LOW_TIP : m === 'octave' ? '🌬️ Foukej jemněji' : `Slyším <b>${writtenName(p.written)}</b> ❌`;
             };
           });
         }
