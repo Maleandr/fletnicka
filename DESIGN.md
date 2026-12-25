@@ -11,7 +11,7 @@ It runs locally in a browser on the Mac. Progress is saved in the browser (local
 | **Simply Piano / Simply Flute** | A guided path of short lessons, and a **wait mode** where the song only moves on when you play the right note | Lesson path, wait mode ("Čeká na tebe"), a "listen first" demo |
 | **Flute Master / Recorder Master** (recorder apps) | Interactive **fingering chart**, colour-coded notes, a song library with fingering under each note | Tap-to-see fingering chart, coloured notes, the current fingering shown big while you play |
 | **Tonestro** (wind instruments) | Real-time pitch feedback, a tuner, practice tracking for parents | Tuner (ladička), daily practice minutes and a 7-day chart for parents |
-| **Recorder Karate** (a classic US school method) | Coloured **belts** as motivation | Belt ranks (bílý → černý pásek) earned by stars |
+| **Recorder Karate** (a classic US school method) | Coloured **belts** as motivation | Belt ranks (bílý → černý, then bronzový → duhový pásek) earned by stars |
 | **Duolingo (incl. Duolingo Music)** | Streaks, a daily goal, a mascot, short sessions, confetti | Daily streak 🔥, a 10-minute daily goal, the mascot "sýkorka Fífa", stickers, celebrations |
 | **Musicca / Note Rush** (note reading) | Quick note-reading drills | "Poznej notu" quiz on the staff, plus a fingering quiz and an ear-training quiz |
 | **Method books (e.g. "B-A-G first")** | Start with H, A, G, which only use the left hand, then add notes one by one | The lesson order: h¹ a¹ g¹ → c² d² → e¹ d¹ c¹ → f¹ → fis¹ → e² (half thumb) |

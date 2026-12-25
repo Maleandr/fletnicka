@@ -211,7 +211,7 @@ h2 { font-size: 1.35rem; }
 .beat.on { background: var(--primary); transform: scale(1.25); }
 
 /* nálepky */
-.belt-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.belt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(84px, 14%), 1fr)); gap: 16px 10px; margin: 16px 0; }
 .belt-item { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .belt-item.locked { opacity: .3; filter: grayscale(.6); }
 .stickers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }

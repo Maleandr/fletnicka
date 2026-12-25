@@ -198,6 +198,14 @@ const STICKERS = [
   ['🦔','Ježek'],['🎀','Mašle'],['🐰','Zajíček'],['🍰','Dortík'],['🐢','Želvička'],['🌸','Kvítek'],
   ['🦉','Sova'],['🐿️','Veverka'],['🍉','Meloun'],['🐧','Tučňák'],['🎠','Kolotoč'],['🦒','Žirafa'],
   ['🐙','Chobotnička'],['🌟','Hvězda'],['🐳','Velryba'],['🍭','Lízátko'],['🦜','Papoušek'],['👑','Korunka'],
+  // druhá stránka alba (od 155 ⭐)
+  ['🐨','Koala'],['🦁','Lev'],['🐸','Žabka'],['🍩','Kobliha'],['🎈','Balónek'],['🐝','Včelka'],
+  ['🦩','Plameňák'],['🍒','Třešně'],['🐘','Slon'],['🌙','Měsíček'],['🧁','Muffin'],['🐴','Koník'],
+  ['🦚','Páv'],['🍍','Ananas'],['🐹','Křeček'],['⛵','Plachetnice'],['🌵','Kaktus'],['🐠','Rybička'],
+  ['🦈','Žralok'],['🍪','Sušenka'],['🐑','Ovečka'],['🎨','Paleta'],['🍄','Houba'],['🦕','Dinosaurus'],
+  ['🐯','Tygr'],['🌺','Ibišek'],['🚲','Kolo'],['🐺','Vlk'],['🍫','Čokoláda'],['🦥','Lenochod'],
+  ['🎪','Cirkus'],['🐻','Medvěd'],['🌋','Sopka'],['🦢','Labuť'],['🎁','Dárek'],['🐲','Drak'],
+  ['🧜‍♀️','Mořská víla'],['🏰','Zámek'],['🚀','Raketa'],['💎','Diamant'],['🪐','Planeta'],['🏆','Pohár'],
 ];
 const STARS_PER_STICKER = 5;
 
@@ -210,6 +218,11 @@ const BELTS = [
   { min: 70,  name: 'Modrý pásek',    color: '#60a5fa', border: '#2563eb' },
   { min: 100, name: 'Hnědý pásek',    color: '#a16207', border: '#713f12' },
   { min: 140, name: 'Černý pásek',    color: '#1f2937', border: '#000000' },
+  { min: 180, name: 'Bronzový pásek', color: 'linear-gradient(135deg, #f0b27a, #b87333, #f0b27a)', border: '#8c5523' },
+  { min: 220, name: 'Stříbrný pásek', color: 'linear-gradient(135deg, #f8fafc, #a8b3c2, #f8fafc)', border: '#7b8794' },
+  { min: 260, name: 'Zlatý pásek',    color: 'linear-gradient(135deg, #fff3b0, #f5b800, #fff3b0)', border: '#c98a00' },
+  { min: 310, name: 'Diamantový pásek', color: 'linear-gradient(135deg, #e0fbff, #67e8f9, #e0fbff)', border: '#0891b2' },
+  { min: 360, name: 'Duhový pásek',   color: 'linear-gradient(90deg, #ef4444, #f59e0b, #facc15, #22c55e, #3b82f6, #a855f7)', border: '#7c3aed' },
 ];
 
 const PRAISE = ['Skvělé!', 'Výborně!', 'Paráda!', 'Super!', 'Jsi hvězda!', 'Ty to umíš!', 'Krásný tón!', 'Bravo!', 'Jupí!'];

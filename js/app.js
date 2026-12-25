@@ -964,7 +964,7 @@ const SCREENS = {
         <div class="card belts">
           <h2>🥋 Tvůj pásek: ${belt.name}</h2>
           <div class="belt-row">${BELTS.map(b => `<div class="belt-item ${stars >= b.min ? '' : 'locked'}"><span class="belt" style="background:${b.color};border-color:${b.border}"></span><small>${b.min} ⭐</small></div>`).join('')}</div>
-          <p class="muted">${nb ? `Do dalšího pásku (${nb.name}) ti chybí ${nb.min - stars} ⭐.` : 'Máš černý pásek! Jsi mistryně flétny! 🏆'}</p>
+          <p class="muted">${nb ? `Do dalšího pásku (${nb.name}) ti chybí ${nb.min - stars} ⭐.` : 'Máš nejvyšší pásek! Jsi mistryně flétny! 🏆'}</p>
         </div>
         <p class="center muted">${have < STICKERS.length ? `Další nálepka za ${toNext} ⭐ (každých ${STARS_PER_STICKER} hvězdiček jedna nálepka).` : 'Máš všechny nálepky! 🎉'}</p>
         <div class="stickers">${STICKERS.map((s, i) => i < have
